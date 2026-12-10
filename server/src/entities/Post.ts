@@ -6,29 +6,29 @@ import {
   ManyToOne,
   OneToMany,
   JoinColumn,
-} from 'typeorm';
-import { User } from './User.js';
-import { Like } from './Like.js';
+} from "typeorm";
+import type { User } from "./User.js";
+import type { Like } from "./Like.js";
 
-@Entity('posts')
+@Entity("posts")
 export class Post {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ type: 'varchar', length: 280 })
+  @Column({ type: "varchar", length: 280 })
   content: string;
 
-  @Column({ type: 'varchar', nullable: true })
+  @Column({ type: "varchar", nullable: true })
   imageUrl?: string;
 
-  @Column({ type: 'uuid' })
+  @Column({ type: "uuid" })
   authorId: string;
 
-  @ManyToOne(() => User, (user) => user.posts, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'authorId' })
+  @ManyToOne("User", (user: User) => user.posts, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "authorId" })
   author: User;
 
-  @OneToMany(() => Like, (like) => like.post)
+  @OneToMany("Like", (like: Like) => like.post)
   likes: Like[];
 
   @CreateDateColumn()

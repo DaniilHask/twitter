@@ -5,29 +5,31 @@ import {
   CreateDateColumn,
   ManyToOne,
   JoinColumn,
-} from 'typeorm';
-import { User } from './User.js';
+} from "typeorm";
+import type { User } from "./User.js";
 
-@Entity('messages')
+@Entity("messages")
 export class Message {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ type: 'text' })
+  @Column({ type: "text" })
   content: string;
 
-  @Column({ type: 'uuid' })
+  @Column({ type: "uuid" })
   senderId: string;
 
-  @Column({ type: 'uuid' })
+  @Column({ type: "uuid" })
   receiverId: string;
 
-  @ManyToOne(() => User, (user) => user.sentMessages, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'senderId' })
+  @ManyToOne("User", (user: User) => user.sentMessages, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "senderId" })
   sender: User;
 
-  @ManyToOne(() => User, (user) => user.receivedMessages, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'receiverId' })
+  @ManyToOne("User", (user: User) => user.receivedMessages, {
+    onDelete: "CASCADE",
+  })
+  @JoinColumn({ name: "receiverId" })
   receiver: User;
 
   @CreateDateColumn()

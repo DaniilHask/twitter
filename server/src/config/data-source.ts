@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DataSource } from 'typeorm';
 import dotenv from 'dotenv';
 import { User } from '../entities/User.js';
@@ -9,11 +11,17 @@ import { Message } from '../entities/Message.js';
 
 dotenv.config();
 
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is missing in .env file');
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 export const AppDataSource = new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
   synchronize: false,
   logging: process.env.NODE_ENV === 'development',
   entities: [User, Post, Like, Follow, Message],
-  migrations: ['src/migrations/*.ts'],
+  migrations: [path.join(__dirname, '../migrations/*.{ts,js}')],
 });

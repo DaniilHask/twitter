@@ -5,60 +5,60 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
-} from 'typeorm';
-import { Post } from './Post.js';
-import { Like } from './Like.js';
-import { Follow } from './Follow.js';
-import { Message } from './Message.js';
+} from "typeorm";
+import type { Post } from "./Post.js";
+import type { Like } from "./Like.js";
+import type { Follow } from "./Follow.js";
+import type { Message } from "./Message.js";
 
-@Entity('users')
+@Entity("users")
 export class User {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryGeneratedColumn("uuid")
   id: string;
 
-  @Column({ type: 'varchar', unique: true })
+  @Column({ type: "varchar", unique: true })
   email: string;
 
-  @Column({ type: 'varchar', unique: true })
+  @Column({ type: "varchar", unique: true })
   username: string;
 
-  @Column({ type: 'varchar' })
+  @Column({ type: "varchar" })
   displayName: string;
 
-  @Column({ type: 'varchar', nullable: true, select: false })
+  @Column({ type: "varchar", nullable: true, select: false })
   passwordHash?: string;
 
-  @Column({ type: 'varchar', nullable: true, unique: true })
+  @Column({ type: "varchar", nullable: true, unique: true })
   googleId?: string;
 
-  @Column({ type: 'boolean', default: false })
+  @Column({ type: "boolean", default: false })
   emailVerified: boolean;
 
-  @Column({ type: 'varchar', nullable: true })
+  @Column({ type: "varchar", nullable: true })
   bio?: string;
 
-  @Column({ type: 'varchar', nullable: true })
+  @Column({ type: "varchar", nullable: true })
   avatarUrl?: string;
 
-  @Column({ type: 'varchar', nullable: true })
+  @Column({ type: "varchar", nullable: true })
   bannerUrl?: string;
 
-  @OneToMany(() => Post, (post) => post.author)
+  @OneToMany("Post", (post: Post) => post.author)
   posts: Post[];
 
-  @OneToMany(() => Like, (like) => like.user)
+  @OneToMany("Like", (like: Like) => like.user)
   likes: Like[];
 
-  @OneToMany(() => Follow, (follow) => follow.follower)
+  @OneToMany("Follow", (follow: Follow) => follow.follower)
   following: Follow[];
 
-  @OneToMany(() => Follow, (follow) => follow.following)
+  @OneToMany("Follow", (follow: Follow) => follow.following)
   followers: Follow[];
 
-  @OneToMany(() => Message, (message) => message.sender)
+  @OneToMany("Message", (message: Message) => message.sender)
   sentMessages: Message[];
 
-  @OneToMany(() => Message, (message) => message.receiver)
+  @OneToMany("Message", (message: Message) => message.receiver)
   receivedMessages: Message[];
 
   @CreateDateColumn()

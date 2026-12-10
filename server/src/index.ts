@@ -3,6 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { AppDataSource } from './config/data-source.js';
+import { authRouter } from './modules/auth/auth.router.js';
+import { errorHandler } from './common/errorHandler.js';
 
 dotenv.config();
 
@@ -15,6 +17,10 @@ app.use(express.json());
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+
+app.use('/api/auth', authRouter);
+
+app.use(errorHandler);
 
 AppDataSource.initialize()
   .then(() => {

@@ -1,20 +1,26 @@
-import { Entity, PrimaryColumn, ManyToOne, JoinColumn, CreateDateColumn } from 'typeorm';
-import { User } from './User.js';
+import {
+  Entity,
+  PrimaryColumn,
+  ManyToOne,
+  JoinColumn,
+  CreateDateColumn,
+} from "typeorm";
+import type { User } from "./User.js";
 
-@Entity('follows')
+@Entity("follows")
 export class Follow {
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryColumn({ type: "uuid" })
   followerId: string;
 
-  @PrimaryColumn({ type: 'uuid' })
+  @PrimaryColumn({ type: "uuid" })
   followingId: string;
 
-  @ManyToOne(() => User, (user) => user.following, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'followerId' })
+  @ManyToOne("User", (user: User) => user.following, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "followerId" })
   follower: User;
 
-  @ManyToOne(() => User, (user) => user.followers, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'followingId' })
+  @ManyToOne("User", (user: User) => user.followers, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "followingId" })
   following: User;
 
   @CreateDateColumn()

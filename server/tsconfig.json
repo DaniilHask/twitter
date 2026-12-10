@@ -27,6 +27,8 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "strictPropertyInitialization": false,
+    "rootDir": "./src",
+    "outDir": "./dist",
     // Style Options
     // "noImplicitReturns": true,
     // "noImplicitOverride": true,
