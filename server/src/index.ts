@@ -4,6 +4,8 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { AppDataSource } from './config/data-source.js';
 import { authRouter } from './modules/auth/auth.router.js';
+import { postsRouter } from './modules/posts/posts.router.js';
+import { usersRouter } from './modules/users/users.router.js';
 import { errorHandler } from './common/errorHandler.js';
 
 dotenv.config();
@@ -19,6 +21,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/posts', postsRouter);
+app.use('/api/users', usersRouter);
 
 app.use(errorHandler);
 
