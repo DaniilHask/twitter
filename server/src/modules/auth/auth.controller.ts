@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { AuthService } from './auth.service.js';
-import { registerSchema, loginSchema } from './auth.schema.js';
+import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from './auth.schema.js';
 import type { AuthRequest } from '../../common/authMiddleware.js';
 
 const authService = new AuthService();
@@ -38,5 +38,35 @@ export class AuthController {
   static logout(_req: Request, res: Response) {
     res.clearCookie('connect.sid');
     res.status(204).end();
+  }
+
+  static async verifyEmail(req: Request, res: Response, next: NextFunction) {
+    try {
+      const token = String(req.body.token || req.query.token || '');
+      const result = await authService.verifyEmail(token);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async forgotPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { email } = forgotPasswordSchema.parse(req.body);
+      const result = await authService.forgotPassword(email);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async resetPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { token, newPassword } = resetPasswordSchema.parse(req.body);
+      const result = await authService.resetPassword(token, newPassword);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
   }
 }

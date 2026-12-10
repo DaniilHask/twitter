@@ -5,6 +5,7 @@ import { Follow } from "../../entities/Follow.js";
 import { Like } from "../../entities/Like.js";
 import { ApiError } from "../../common/ApiError.js";
 import type { CreatePostDto } from "./posts.schema.js";
+import { getIO } from "../../socket.js";
 
 export class PostsService {
   private postRepo = AppDataSource.getRepository(Post);
@@ -69,6 +70,14 @@ export class PostsService {
     });
 
     const [formatted] = await this.formatPosts([fullPost!], authorId);
+    const followers = await this.followRepo.find({ where: { followingId: authorId } });
+    const io = getIO();
+    for (const f of followers) {
+      io.to(`user:${f.followerId}`).emit('post:new', {
+        ...formatted,
+        isLiked: false,
+      });
+    }
     return formatted;
   }
 
@@ -188,4 +197,6 @@ export class PostsService {
       },
     };
   }
+
+
 }
