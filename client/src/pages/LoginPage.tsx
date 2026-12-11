@@ -37,7 +37,10 @@ export function LoginPage() {
           password,
         });
         login(data.token, data.user);
-        navigate("/");
+        setInfo(
+          data.message ||
+            "Registration successful! We've sent you an email confirmation (in dev mode, the link is also displayed in the server console).",
+        );
       } else {
         const { data } = await api.post("/auth/forgot-password", { email });
         setInfo(data.message);
@@ -63,8 +66,17 @@ export function LoginPage() {
           </div>
         )}
         {info && (
-          <div className="mb-4 p-3 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-sm">
-            {info}
+          <div className="mb-4 p-3 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-sm space-y-2">
+            <div>{info}</div>
+            {mode === "register" && (
+              <button
+                type="button"
+                onClick={() => navigate("/")}
+                className="text-xs font-semibold underline text-emerald-200 hover:text-white"
+              >
+                Перейти в ленту →
+              </button>
+            )}
           </div>
         )}
 

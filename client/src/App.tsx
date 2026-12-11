@@ -1,15 +1,17 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { Layout } from './components/Layout';
-import { LoginPage } from './pages/LoginPage';
-import { FeedPage } from './pages/FeedPage';
-import { ExplorePage } from './pages/ExplorePage';
-import { LikedPage } from './pages/LikedPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { MessagesPage } from './pages/MessagesPage';
-import type { ReactNode } from 'react';
-import { GoogleCallbackPage } from './pages/GoogleCallbackPage';
-import { NotificationsPage } from './pages/NotificationsPage';
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import { Layout } from "./components/Layout";
+import { LoginPage } from "./pages/LoginPage";
+import { FeedPage } from "./pages/FeedPage";
+import { ExplorePage } from "./pages/ExplorePage";
+import { LikedPage } from "./pages/LikedPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { MessagesPage } from "./pages/MessagesPage";
+import type { ReactNode } from "react";
+import { GoogleCallbackPage } from "./pages/GoogleCallbackPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { VerifyEmailPage } from "./pages/VerifyEmailPage";
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -22,7 +24,9 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/auth/callback" element={<GoogleCallbackPage/>} />
+          <Route path="/auth/callback" element={<GoogleCallbackPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route
             path="/"

@@ -18,15 +18,18 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const normalizedUsername = dto.username.trim().toLowerCase();
+
     const existingEmail = await this.userRepo.findOneBy({
-      email: dto.email.toLowerCase(),
+      email: normalizedEmail,
     });
     if (existingEmail) {
       throw ApiError.badRequest("User with this email already exists");
     }
 
     const existingUsername = await this.userRepo.findOneBy({
-      username: dto.username.toLowerCase(),
+      username: normalizedUsername,
     });
     if (existingUsername) {
       throw ApiError.badRequest("This username is already taken");
@@ -35,9 +38,9 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
     const user = this.userRepo.create({
-      email: dto.email.toLowerCase(),
-      username: dto.username.toLowerCase(),
-      displayName: dto.displayName,
+      email: normalizedEmail,
+      username: normalizedUsername,
+      displayName: dto.displayName.trim(),
       passwordHash,
       emailVerified: false,
     });
@@ -47,20 +50,27 @@ export class AuthService {
     const verifyToken = jwt.sign(
       { sub: user.id, purpose: "verify" },
       process.env.JWT_SECRET!,
-      {
-        expiresIn: "1d",
-      },
+      { expiresIn: "1d" },
     );
-    await sendVerificationEmail(user.email, verifyToken);
+
+    try {
+      await sendVerificationEmail(user.email, verifyToken);
+    } catch (err) {
+      console.error("Failed to send verification email:", err);
+    }
 
     const token = this.signToken(user.id, false);
     const { passwordHash: _, ...safeUser } = user;
 
-    return { user: safeUser, token };
+    return {
+      user: safeUser,
+      token,
+      message: "Registration successful. Please check your email to verify your account.",
+    };
   }
 
   async login(dto: LoginDto) {
-    const identifier = dto.login.toLowerCase();
+    const identifier = dto.login.trim().toLowerCase();
 
     const user = await this.userRepo
       .createQueryBuilder("user")
@@ -102,32 +112,42 @@ export class AuthService {
         sub: string;
         purpose?: string;
       };
-      if (payload.purpose !== "verify") throw new Error();
+      if (payload.purpose !== "verify") {
+        throw ApiError.badRequest("Invalid verification token");
+      }
 
       const user = await this.userRepo.findOneBy({ id: payload.sub });
-      if (!user) throw ApiError.notFound("User not found");
+      if (!user) {
+        throw ApiError.notFound("User not found");
+      }
 
-      user.emailVerified = true;
-      await this.userRepo.save(user);
-      return { verified: true };
-    } catch {
-      throw ApiError.badRequest(
-        "Invalid or expired verification link",
-      );
+      if (!user.emailVerified) {
+        user.emailVerified = true;
+        await this.userRepo.save(user);
+      }
+
+      return { verified: true, message: "Email successfully verified" };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      throw ApiError.badRequest("Invalid or expired verification link");
     }
   }
 
   async forgotPassword(email: string) {
-    const user = await this.userRepo.findOneBy({ email: email.toLowerCase() });
+    const user = await this.userRepo.findOneBy({
+      email: email.trim().toLowerCase(),
+    });
     if (user) {
       const resetToken = jwt.sign(
         { sub: user.id, purpose: "reset" },
         process.env.JWT_SECRET!,
-        {
-          expiresIn: "15m",
-        },
+        { expiresIn: "15m" },
       );
-      await sendPasswordResetEmail(user.email, resetToken);
+      try {
+        await sendPasswordResetEmail(user.email, resetToken);
+      } catch (err) {
+        console.error("Failed to send password reset email:", err);
+      }
     }
     return {
       message: "If the account exists, instructions have been sent to your email",
@@ -140,18 +160,21 @@ export class AuthService {
         sub: string;
         purpose?: string;
       };
-      if (payload.purpose !== "reset") throw new Error();
+      if (payload.purpose !== "reset") {
+        throw ApiError.badRequest("Invalid reset token");
+      }
 
       const user = await this.userRepo.findOneBy({ id: payload.sub });
-      if (!user) throw ApiError.notFound("User not found");
+      if (!user) {
+        throw ApiError.notFound("User not found");
+      }
 
       user.passwordHash = await bcrypt.hash(newPassword, 10);
       await this.userRepo.save(user);
       return { message: "Password successfully updated" };
-    } catch {
-      throw ApiError.badRequest(
-        "Invalid or expired reset token",
-      );
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      throw ApiError.badRequest("Invalid or expired reset token");
     }
   }
 }

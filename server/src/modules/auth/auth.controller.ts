@@ -1,6 +1,11 @@
 import type { Request, Response, NextFunction } from 'express';
 import { AuthService } from './auth.service.js';
-import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from './auth.schema.js';
+import {
+  registerSchema,
+  loginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+} from './auth.schema.js';
 import type { AuthRequest } from '../../common/authMiddleware.js';
 
 const authService = new AuthService();
@@ -42,7 +47,7 @@ export class AuthController {
 
   static async verifyEmail(req: Request, res: Response, next: NextFunction) {
     try {
-      const token = String(req.body.token || req.query.token || '');
+      const token = String(req.body?.token || req.query?.token || '');
       const result = await authService.verifyEmail(token);
       res.json(result);
     } catch (error) {
