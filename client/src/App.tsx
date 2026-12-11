@@ -1,0 +1,42 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { Layout } from './components/Layout';
+import { LoginPage } from './pages/LoginPage';
+import { FeedPage } from './pages/FeedPage';
+import { ExplorePage } from './pages/ExplorePage';
+import { LikedPage } from './pages/LikedPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { MessagesPage } from './pages/MessagesPage';
+import type { ReactNode } from 'react';
+
+function PrivateRoute({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="p-8 text-zinc-500">Загрузка...</div>;
+  return user ? <>{children}</> : <Navigate to="/login" replace />;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/"
+            element={
+              <PrivateRoute>
+                <Layout />
+              </PrivateRoute>
+            }
+          >
+            <Route index element={<FeedPage />} />
+            <Route path="explore" element={<ExplorePage />} />
+            <Route path="liked" element={<LikedPage />} />
+            <Route path="messages" element={<MessagesPage />} />
+            <Route path="profile/:username" element={<ProfilePage />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
