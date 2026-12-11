@@ -1,49 +1,49 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { api } from '../api/client';
-import { useAuth } from '../context/AuthContext';
+import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 
 export function LoginPage() {
-  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
-  const [loginValue, setLoginValue] = useState('');
-  const [email, setEmail] = useState('');
-  const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
+  const [loginValue, setLoginValue] = useState("");
+  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
-  const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError('');
-    setInfo('');
+    setError("");
+    setInfo("");
     try {
-      if (mode === 'login') {
-        const { data } = await api.post('/auth/login', {
+      if (mode === "login") {
+        const { data } = await api.post("/auth/login", {
           login: loginValue,
           password,
           rememberMe,
         });
         login(data.token, data.user);
-        navigate('/');
-      } else if (mode === 'register') {
-        const { data } = await api.post('/auth/register', {
+        navigate("/");
+      } else if (mode === "register") {
+        const { data } = await api.post("/auth/register", {
           email,
           username,
           displayName,
           password,
         });
         login(data.token, data.user);
-        navigate('/');
+        navigate("/");
       } else {
-        const { data } = await api.post('/auth/forgot-password', { email });
+        const { data } = await api.post("/auth/forgot-password", { email });
         setInfo(data.message);
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'An error occurred');
+      setError(err.response?.data?.message || "An error occurred");
     }
   };
 
@@ -52,16 +52,24 @@ export function LoginPage() {
       <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-2xl p-8">
         <h1 className="text-3xl font-black text-sky-500 mb-2">𝕏 Clone</h1>
         <p className="text-zinc-400 mb-6">
-          {mode === 'login' && 'Log in to your account'}
-          {mode === 'register' && 'Create a new account'}
-          {mode === 'forgot' && 'Password recovery'}
+          {mode === "login" && "Log in to your account"}
+          {mode === "register" && "Create a new account"}
+          {mode === "forgot" && "Password recovery"}
         </p>
 
-        {error && <div className="mb-4 p-3 rounded-lg bg-red-950/60 border border-red-800 text-red-300 text-sm">{error}</div>}
-        {info && <div className="mb-4 p-3 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-sm">{info}</div>}
+        {error && (
+          <div className="mb-4 p-3 rounded-lg bg-red-950/60 border border-red-800 text-red-300 text-sm">
+            {error}
+          </div>
+        )}
+        {info && (
+          <div className="mb-4 p-3 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-sm">
+            {info}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'login' && (
+          {mode === "login" && (
             <>
               <input
                 type="text"
@@ -89,14 +97,18 @@ export function LoginPage() {
                   />
                   Remember me
                 </label>
-                <button type="button" onClick={() => setMode('forgot')} className="text-sky-500 hover:underline">
+                <button
+                  type="button"
+                  onClick={() => setMode("forgot")}
+                  className="text-sky-500 hover:underline"
+                >
                   Forgot password?
                 </button>
               </div>
             </>
           )}
 
-          {mode === 'register' && (
+          {mode === "register" && (
             <>
               <input
                 type="email"
@@ -133,7 +145,7 @@ export function LoginPage() {
             </>
           )}
 
-          {mode === 'forgot' && (
+          {mode === "forgot" && (
             <input
               type="email"
               placeholder="Enter your email"
@@ -148,20 +160,35 @@ export function LoginPage() {
             type="submit"
             className="w-full py-3 rounded-full bg-sky-500 hover:bg-sky-600 font-bold text-white transition"
           >
-            {mode === 'login' ? 'Log in' : mode === 'register' ? 'Register' : 'Send Link'}
+            {mode === "login"
+              ? "Log in"
+              : mode === "register"
+                ? "Register"
+                : "Send Link"}
           </button>
         </form>
-
+        <a
+          href={`${import.meta.env.VITE_API_URL || "http://localhost:3000"}/api/auth/google`}
+          className="mt-3 block w-full py-3 rounded-full border border-zinc-700 hover:bg-zinc-900 text-center font-bold text-sm transition"
+        >
+          Sign in with Google
+        </a>
         <div className="mt-6 text-center text-sm text-zinc-400">
-          {mode === 'login' ? (
+          {mode === "login" ? (
             <>
-              Don't have an account?{' '}
-              <button onClick={() => setMode('register')} className="text-sky-500 hover:underline">
+              Don't have an account?{" "}
+              <button
+                onClick={() => setMode("register")}
+                className="text-sky-500 hover:underline"
+              >
                 Register
               </button>
             </>
           ) : (
-            <button onClick={() => setMode('login')} className="text-sky-500 hover:underline">
+            <button
+              onClick={() => setMode("login")}
+              className="text-sky-500 hover:underline"
+            >
               Return to login
             </button>
           )}

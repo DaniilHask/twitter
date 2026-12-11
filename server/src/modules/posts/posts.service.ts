@@ -6,11 +6,13 @@ import { Like } from "../../entities/Like.js";
 import { ApiError } from "../../common/ApiError.js";
 import type { CreatePostDto } from "./posts.schema.js";
 import { getIO } from "../../socket.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 
 export class PostsService {
   private postRepo = AppDataSource.getRepository(Post);
   private followRepo = AppDataSource.getRepository(Follow);
   private likeRepo = AppDataSource.getRepository(Like);
+  private notificationsService = new NotificationsService();
 
   private async formatPosts(posts: Post[], currentUserId?: string) {
     if (posts.length === 0) return [];
@@ -70,14 +72,25 @@ export class PostsService {
     });
 
     const [formatted] = await this.formatPosts([fullPost!], authorId);
-    const followers = await this.followRepo.find({ where: { followingId: authorId } });
+    const followers = await this.followRepo.find({
+      where: { followingId: authorId },
+    });
     const io = getIO();
     for (const f of followers) {
-      io.to(`user:${f.followerId}`).emit('post:new', {
+      io.to(`user:${f.followerId}`).emit("post:new", {
         ...formatted,
         isLiked: false,
       });
+
+      await this.notificationsService.createAndEmit({
+        recipientId: f.followerId,
+        actorId: authorId,
+        type: "NEW_POST",
+        message: `${formatted.author.displayName} (@${formatted.author.username}) опублікував(ла) новий пост`,
+        link: "/",
+      });
     }
+
     return formatted;
   }
 
@@ -197,6 +210,4 @@ export class PostsService {
       },
     };
   }
-
-
 }

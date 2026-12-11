@@ -1,27 +1,35 @@
-import 'reflect-metadata';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { DataSource } from 'typeorm';
-import dotenv from 'dotenv';
-import { User } from '../entities/User.js';
-import { Post } from '../entities/Post.js';
-import { Like } from '../entities/Like.js';
-import { Follow } from '../entities/Follow.js';
-import { Message } from '../entities/Message.js';
+import "reflect-metadata";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { DataSource } from "typeorm";
+import dotenv from "dotenv";
+import { User } from "../entities/User.js";
+import { Post } from "../entities/Post.js";
+import { Like } from "../entities/Like.js";
+import { Follow } from "../entities/Follow.js";
+import { Message } from "../entities/Message.js";
+import { Notification } from "../entities/Notification.js";
 
 dotenv.config();
 
 if (!process.env.DATABASE_URL) {
-  throw new Error('DATABASE_URL is missing in .env file');
+  throw new Error("DATABASE_URL is missing in .env file");
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const AppDataSource = new DataSource({
-  type: 'postgres',
+  type: "postgres",
   url: process.env.DATABASE_URL,
   synchronize: false,
-  logging: process.env.NODE_ENV === 'development',
-  entities: [User, Post, Like, Follow, Message],
-  migrations: [path.join(__dirname, '../migrations/*.{ts,js}')],
+  logging: process.env.NODE_ENV === "development",
+  entities: [User, Post, Like, Follow, Message, Notification],
+  migrations: [
+    path.join(
+      __dirname,
+      process.env.NODE_ENV === "production"
+        ? "../migrations/*.js"
+        : "../migrations/*.ts",
+    ),
+  ],
 });

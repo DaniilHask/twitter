@@ -17,6 +17,7 @@ import { usersRouter } from './modules/users/users.router.js';
 import { messagesRouter } from './modules/messages/messages.router.js';
 import { uploadRouter } from './modules/upload/upload.router.js';
 import { errorHandler } from './common/errorHandler.js';
+import { notificationsRouter } from './modules/notifications/notifications.router.js';
 
 dotenv.config();
 
@@ -53,6 +54,7 @@ app.use('/api/posts', postsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/messages', messagesRouter);
 app.use('/api/upload', uploadRouter);
+app.use('/api/notifications', notificationsRouter);
 
 app.use(errorHandler);
 

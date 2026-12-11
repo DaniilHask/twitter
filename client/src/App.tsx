@@ -8,6 +8,8 @@ import { LikedPage } from './pages/LikedPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { MessagesPage } from './pages/MessagesPage';
 import type { ReactNode } from 'react';
+import { GoogleCallbackPage } from './pages/GoogleCallbackPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -20,6 +22,7 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/auth/callback" element={<GoogleCallbackPage/>} />
           <Route path="/login" element={<LoginPage />} />
           <Route
             path="/"
@@ -33,6 +36,7 @@ export default function App() {
             <Route path="explore" element={<ExplorePage />} />
             <Route path="liked" element={<LikedPage />} />
             <Route path="messages" element={<MessagesPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="profile/:username" element={<ProfilePage />} />
           </Route>
         </Routes>
