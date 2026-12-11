@@ -4,8 +4,13 @@ import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import session from 'express-session';
+import passport from 'passport';
+import swaggerUi from 'swagger-ui-express';
 import { AppDataSource } from './config/data-source.js';
+import { swaggerDocument } from './config/swagger.js';
 import { initSocket } from './socket.js';
+import { initGooglePassport } from './modules/auth/google.strategy.js';
 import { authRouter } from './modules/auth/auth.router.js';
 import { postsRouter } from './modules/posts/posts.router.js';
 import { usersRouter } from './modules/users/users.router.js';
@@ -23,8 +28,21 @@ initSocket(httpServer);
 
 app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.use(express.json());
-
 app.use('/uploads', express.static(path.resolve('uploads')));
+
+app.set('trust proxy', 1);
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET || 'fallback_session_secret',
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', maxAge: 10 * 60 * 1000 },
+  }),
+);
+app.use(passport.initialize());
+initGooglePassport();
+
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
