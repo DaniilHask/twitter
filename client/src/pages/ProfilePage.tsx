@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ChangeEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Mail } from 'lucide-react';
+import { Mail, Camera, Image as ImageIcon } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { PostCard, type PostItem } from '../components/PostCard';
@@ -71,29 +71,82 @@ export function ProfilePage() {
     setFollowingModal(true);
   };
 
-  if (!profile) return <div className="p-8 text-zinc-500">Loading profile...</div>;
+  if (!profile) {
+    return (
+      <div className="p-8 flex items-center gap-3 text-sm text-slate-400">
+        <span className="h-2 w-2 rounded-full bg-teal-400 animate-pulse" />
+        <span>Loading profile...</span>
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <div className="h-44 bg-zinc-900 relative">
+    <div className="min-h-screen text-slate-100">
+      <style>{`
+        @keyframes kovaProfileFadeUp {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .kova-profile-enter {
+          opacity: 0;
+          animation: kovaProfileFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .kova-profile-enter {
+            opacity: 1 !important;
+            transform: none !important;
+            animation: none !important;
+          }
+        }
+      `}</style>
+
+      <div className="kova-profile-enter h-44 bg-gradient-to-r from-[#071e26] via-[#06151b] to-[#08242c] relative border-b border-teal-900/35 overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-teal-500/12 blur-2xl"
+        />
         {profile.bannerUrl && (
-          <img src={profile.bannerUrl} alt="Banner" className="w-full h-full object-cover" />
+          <img
+            src={profile.bannerUrl}
+            alt="Banner"
+            className="w-full h-full object-cover"
+          />
         )}
       </div>
 
-      <div className="px-4 pb-4 border-b border-zinc-800">
-        <div className="flex justify-between items-end -mt-14 mb-3">
-          <img
-            src={profile.avatarUrl || `https://api.dicebear.com/9.x/identicon/svg?seed=${profile.username}`}
-            alt={profile.displayName}
-            className="w-28 h-28 rounded-full border-4 border-black object-cover bg-zinc-800"
-          />
+      <div
+        style={{ animationDelay: "90ms" }}
+        className="kova-profile-enter px-4 sm:px-6 pb-5 border-b border-teal-900/35 bg-[#050f13]/65"
+      >
+        <div className="flex justify-between items-end -mt-14 mb-3.5 gap-3">
+          <div className="flex items-end gap-4 min-w-0">
+            <img
+              src={
+                profile.avatarUrl ||
+                `https://api.dicebear.com/9.x/identicon/svg?seed=${profile.username}`
+              }
+              alt={profile.displayName}
+              className="w-28 h-28 shrink-0 rounded-full border-4 border-[#050f13] ring-1 ring-teal-400/30 object-cover bg-[#08171c] shadow-[0_12px_30px_-10px_rgba(0,0,0,0.8)]"
+            />
+            <div className="min-w-0 pb-2">
+              <h1 className="text-xl font-bold tracking-tight text-white truncate">
+                {profile.displayName}
+              </h1>
+              <p className="text-teal-400/75 text-sm font-medium truncate">@{profile.username}</p>
+            </div>
+          </div>
 
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2 pt-14 shrink-0">
             {profile.isOwnProfile ? (
               <button
                 onClick={() => setEditing(!editing)}
-                className="px-4 py-2 rounded-full border border-zinc-700 font-bold text-sm hover:bg-zinc-900 transition"
+                className="px-4 py-2 rounded-xl bg-[#08171c] border border-teal-500/25 hover:border-teal-400/50 hover:bg-[#0b1f26] font-semibold text-sm text-teal-100 transition-colors duration-200 cursor-pointer"
               >
                 {editing ? 'Cancel' : 'Edit Profile'}
               </button>
@@ -101,17 +154,17 @@ export function ProfilePage() {
               <>
                 <button
                   onClick={() => navigate(`/messages?user=${profile.id}`)}
-                  className="p-2.5 rounded-full border border-zinc-700 hover:bg-zinc-900 transition"
+                  className="p-2.5 rounded-xl bg-[#08171c] border border-teal-500/25 hover:border-teal-400/50 hover:bg-[#0b1f26] text-teal-200 transition-colors duration-200 cursor-pointer"
                   title="Write a message"
                 >
                   <Mail size={18} />
                 </button>
                 <button
                   onClick={toggleFollow}
-                  className={`px-5 py-2 rounded-full font-bold text-sm transition ${
+                  className={`px-5 py-2 rounded-xl font-semibold text-sm transition-all duration-200 cursor-pointer ${
                     profile.isFollowing
-                      ? 'border border-zinc-700 hover:border-red-600 hover:text-red-500'
-                      : 'bg-white text-black hover:bg-zinc-200'
+                      ? 'bg-[#08171c] border border-teal-500/25 text-slate-200 hover:border-rose-500/40 hover:bg-rose-950/30 hover:text-rose-200'
+                      : 'bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 shadow-[0_8px_20px_-8px_rgba(20,184,166,0.5)]'
                   }`}
                 >
                   {profile.isFollowing ? 'You are following' : 'Follow'}
@@ -121,98 +174,139 @@ export function ProfilePage() {
           </div>
         </div>
 
-        <h1 className="text-xl font-bold">{profile.displayName}</h1>
-        <p className="text-zinc-500 text-sm">@{profile.username}</p>
-        {profile.bio && <p className="mt-2 text-sm">{profile.bio}</p>}
+        {profile.bio && (
+          <p className="mt-2.5 text-sm text-slate-300 leading-relaxed max-w-2xl">
+            {profile.bio}
+          </p>
+        )}
 
-        <div className="flex gap-4 mt-3 text-sm">
-          <button onClick={openFollowingModal} className="hover:underline">
-            <strong className="text-white">{profile.followingCount}</strong>{' '}
-            <span className="text-zinc-500">following</span>
+        <div className="flex gap-5 mt-4 pt-3 border-t border-teal-900/25 text-sm">
+          <button
+            onClick={openFollowingModal}
+            className="group flex items-center gap-1.5 hover:text-teal-300 transition-colors cursor-pointer"
+          >
+            <strong className="text-slate-100 group-hover:text-teal-300 transition-colors">
+              {profile.followingCount}
+            </strong>
+            <span className="text-slate-400">following</span>
           </button>
-          <div>
-            <strong className="text-white">{profile.followersCount}</strong>{' '}
-            <span className="text-zinc-500">followers</span>
+          <div className="flex items-center gap-1.5">
+            <strong className="text-slate-100">{profile.followersCount}</strong>
+            <span className="text-slate-400">followers</span>
           </div>
         </div>
       </div>
 
       {editing && (
-        <form onSubmit={handleSaveProfile} className="p-4 border-b border-zinc-800 bg-zinc-950 space-y-3">
+        <form
+          onSubmit={handleSaveProfile}
+          className="kova-profile-enter p-4 sm:p-6 border-b border-teal-900/35 bg-[#07151a]/90 space-y-3.5"
+        >
           <input
             type="text"
             placeholder="Display name"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-black border border-zinc-800"
+            className="w-full px-3.5 py-2.5 rounded-lg bg-[#050e12] border border-[#16323a] text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-400 outline-none transition-colors"
           />
           <textarea
             placeholder="About me"
             value={bio}
             onChange={(e) => setBio(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-black border border-zinc-800"
+            rows={3}
+            className="w-full px-3.5 py-2.5 rounded-lg bg-[#050e12] border border-[#16323a] text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-400 outline-none transition-colors resize-none"
           />
-          <div className="flex gap-4 text-sm">
-            <label className="cursor-pointer text-sky-500 hover:underline">
-              Upload avatar
-              <input type="file" accept="image/*" onChange={(e) => uploadFile(e, setAvatarUrl)} className="hidden" />
+          <div className="flex flex-wrap gap-4 text-xs font-medium">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#050e12] border border-teal-500/20 text-teal-300 hover:border-teal-400/50 cursor-pointer transition-colors">
+              <Camera size={14} />
+              <span>Upload avatar</span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => uploadFile(e, setAvatarUrl)}
+                className="hidden"
+              />
             </label>
-            <label className="cursor-pointer text-sky-500 hover:underline">
-              Upload banner
-              <input type="file" accept="image/*" onChange={(e) => uploadFile(e, setBannerUrl)} className="hidden" />
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#050e12] border border-teal-500/20 text-teal-300 hover:border-teal-400/50 cursor-pointer transition-colors">
+              <ImageIcon size={14} />
+              <span>Upload banner</span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => uploadFile(e, setBannerUrl)}
+                className="hidden"
+              />
             </label>
           </div>
-          <button type="submit" className="px-5 py-2 rounded-full bg-sky-500 font-bold text-sm">
+          <button
+            type="submit"
+            className="px-5 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 font-semibold text-sm text-slate-950 transition-colors cursor-pointer"
+          >
             Save
           </button>
         </form>
       )}
 
-      {profile.posts.map((post: PostItem) => (
-        <PostCard
-          key={post.id}
-          post={post}
-          onUpdate={(u) =>
-            setProfile({
-              ...profile,
-              posts: profile.posts.map((p: PostItem) => (p.id === u.id ? u : p)),
-            })
-          }
-          onDelete={(id) =>
-            setProfile({
-              ...profile,
-              posts: profile.posts.filter((p: PostItem) => p.id !== id),
-            })
-          }
-        />
-      ))}
+      <div
+        style={{ animationDelay: "180ms" }}
+        className="kova-profile-enter divide-y divide-teal-900/25"
+      >
+        {profile.posts.map((post: PostItem) => (
+          <PostCard
+            key={post.id}
+            post={post}
+            onUpdate={(u) =>
+              setProfile({
+                ...profile,
+                posts: profile.posts.map((p: PostItem) => (p.id === u.id ? u : p)),
+              })
+            }
+            onDelete={(id) =>
+              setProfile({
+                ...profile,
+                posts: profile.posts.filter((p: PostItem) => p.id !== id),
+              })
+            }
+          />
+        ))}
+      </div>
 
       {followingModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-md p-5">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="font-bold text-lg">Following</h2>
-              <button onClick={() => setFollowingModal(false)} className="text-zinc-400 hover:text-white">
+        <div className="fixed inset-0 bg-[#020709]/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="kova-profile-enter bg-[#08161b] border border-teal-500/25 rounded-2xl w-full max-w-md p-5 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
+            <div className="flex justify-between items-center pb-3 mb-4 border-b border-teal-900/35">
+              <h2 className="font-bold text-base text-slate-100">Following</h2>
+              <button
+                onClick={() => setFollowingModal(false)}
+                className="h-7 w-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-teal-200 hover:bg-teal-500/10 transition-colors cursor-pointer"
+              >
                 ✕
               </button>
             </div>
-            <div className="space-y-3 max-h-80 overflow-y-auto">
-              {followingList.length === 0 && <p className="text-zinc-500 text-sm">No one to show</p>}
+            <div className="space-y-2 max-h-80 overflow-y-auto">
+              {followingList.length === 0 && (
+                <p className="text-slate-400 text-sm py-4 text-center">No one to show</p>
+              )}
               {followingList.map((u) => (
                 <Link
                   key={u.id}
                   to={`/profile/${u.username}`}
                   onClick={() => setFollowingModal(false)}
-                  className="flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-900"
+                  className="flex items-center gap-3 p-2.5 rounded-xl border border-transparent hover:border-teal-500/20 hover:bg-[#0c2027] transition-colors"
                 >
                   <img
-                    src={u.avatarUrl || `https://api.dicebear.com/9.x/identicon/svg?seed=${u.username}`}
+                    src={
+                      u.avatarUrl ||
+                      `https://api.dicebear.com/9.x/identicon/svg?seed=${u.username}`
+                    }
                     alt={u.displayName}
-                    className="w-10 h-10 rounded-full"
+                    className="w-10 h-10 rounded-full ring-1 ring-teal-500/25 object-cover bg-[#050e12]"
                   />
                   <div>
-                    <div className="font-bold text-sm">{u.displayName}</div>
-                    <div className="text-xs text-zinc-500">@{u.username}</div>
+                    <div className="font-semibold text-sm text-slate-100">
+                      {u.displayName}
+                    </div>
+                    <div className="text-xs text-teal-400/75">@{u.username}</div>
                   </div>
                 </Link>
               ))}

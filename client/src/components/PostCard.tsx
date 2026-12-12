@@ -10,6 +10,15 @@ export interface PostItem {
   createdAt: string;
   likesCount: number;
   isLiked: boolean;
+  postedAsGroup?: boolean;
+  groupId?: string | null;
+  group?: {
+    id: string;
+    name: string;
+    slug?: string;
+    avatarUrl?: string | null;
+    ownerId?: string;
+  } | null;
   author: {
     id: string;
     username: string;
@@ -27,6 +36,25 @@ interface Props {
 export function PostCard({ post, onUpdate, onDelete }: Props) {
   const { user } = useAuth();
 
+  const isGroupPost = Boolean(post.postedAsGroup && post.group);
+
+  const displayName = isGroupPost ? post.group!.name : post.author.displayName;
+  const handle = isGroupPost
+    ? post.group!.slug || post.group!.name.toLowerCase().replace(/\s+/g, '_')
+    : post.author.username;
+  const avatarSrc = isGroupPost
+    ? post.group!.avatarUrl ||
+      `https://api.dicebear.com/9.x/identicon/svg?seed=${encodeURIComponent(post.group!.name)}`
+    : post.author.avatarUrl ||
+      `https://api.dicebear.com/9.x/identicon/svg?seed=${encodeURIComponent(post.author.username)}`;
+  const targetLink = isGroupPost
+    ? `/groups/${post.group!.id}`
+    : `/profile/${post.author.username}`;
+
+  const canDelete =
+    user?.id === post.author.id ||
+    (isGroupPost && Boolean(post.group?.ownerId) && user?.id === post.group?.ownerId);
+
   const toggleLike = async () => {
     if (post.isLiked) {
       await api.delete(`/posts/${post.id}/like`);
@@ -43,30 +71,37 @@ export function PostCard({ post, onUpdate, onDelete }: Props) {
   };
 
   return (
-    <article className="border-b border-zinc-800 p-4 hover:bg-zinc-950/60 transition">
+    <article className="border-b border-teal-900/25 p-4 hover:bg-[#07151a]/50 transition">
       <div className="flex gap-3">
-        <Link to={`/profile/${post.author.username}`}>
+        <Link to={targetLink} className="shrink-0">
           <img
-            src={post.author.avatarUrl || `https://api.dicebear.com/9.x/identicon/svg?seed=${post.author.username}`}
-            alt={post.author.displayName}
-            className="w-10 h-10 rounded-full object-cover bg-zinc-800"
+            src={avatarSrc}
+            alt={displayName}
+            className={`w-10 h-10 object-cover bg-[#08171c] border border-teal-500/20 ${
+              isGroupPost ? 'rounded-xl' : 'rounded-full'
+            }`}
           />
         </Link>
+
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 truncate">
-              <Link to={`/profile/${post.author.username}`} className="font-bold hover:underline truncate">
-                {post.author.displayName}
+              <Link
+                to={targetLink}
+                className="font-bold text-slate-100 hover:text-teal-300 hover:underline truncate"
+              >
+                {displayName}
               </Link>
-              <span className="text-zinc-500 text-sm truncate">@{post.author.username}</span>
-              <span className="text-zinc-600 text-xs">
+              <span className="text-slate-400 text-sm truncate">@{handle}</span>
+              <span className="text-slate-500 text-xs shrink-0">
                 · {new Date(post.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
               </span>
             </div>
-            {user?.id === post.author.id && (
+
+            {canDelete && (
               <button
                 onClick={handleDelete}
-                className="text-zinc-500 hover:text-red-500 transition p-1"
+                className="text-slate-500 hover:text-rose-400 transition p-1 cursor-pointer"
                 title="Delete post"
               >
                 <Trash2 size={16} />
@@ -74,21 +109,23 @@ export function PostCard({ post, onUpdate, onDelete }: Props) {
             )}
           </div>
 
-          <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px]">{post.content}</p>
+          <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] text-slate-100">
+            {post.content}
+          </p>
 
           {post.imageUrl && (
             <img
               src={post.imageUrl}
               alt="Post attachment"
-              className="mt-3 rounded-2xl max-h-96 w-full object-cover border border-zinc-800"
+              className="mt-3 rounded-2xl max-h-96 w-full object-cover border border-teal-900/35"
             />
           )}
 
           <div className="mt-3 flex items-center gap-6">
             <button
               onClick={toggleLike}
-              className={`flex items-center gap-1.5 text-sm transition ${
-                post.isLiked ? 'text-pink-500' : 'text-zinc-500 hover:text-pink-500'
+              className={`flex items-center gap-1.5 text-sm transition cursor-pointer ${
+                post.isLiked ? 'text-rose-500' : 'text-slate-400 hover:text-rose-400'
               }`}
             >
               <Heart size={18} fill={post.isLiked ? 'currentColor' : 'none'} />

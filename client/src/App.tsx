@@ -11,7 +11,9 @@ import type { ReactNode } from "react";
 import { GoogleCallbackPage } from "./pages/GoogleCallbackPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
+import { GroupsPage } from "./pages/GroupsPage";
+import { GroupDetailPage } from "./pages/GroupDetailPage";
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -42,6 +44,8 @@ export default function App() {
             <Route path="messages" element={<MessagesPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="profile/:username" element={<ProfilePage />} />
+            <Route path="/groups" element={<GroupsPage />} />
+            <Route path="/groups/:id" element={<GroupDetailPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

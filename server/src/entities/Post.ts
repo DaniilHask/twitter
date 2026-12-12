@@ -9,6 +9,7 @@ import {
 } from "typeorm";
 import type { User } from "./User.js";
 import type { Like } from "./Like.js";
+import { Group } from "./Group.js";
 
 @Entity("posts")
 export class Post {
@@ -33,4 +34,17 @@ export class Post {
 
   @CreateDateColumn()
   createdAt: Date;
+
+  @Column({ type: "uuid", nullable: true })
+  groupId!: string | null;
+
+  @ManyToOne(() => Group, (group) => group.posts, {
+    nullable: true,
+    onDelete: "CASCADE",
+  })
+  @JoinColumn({ name: "groupId" })
+  group!: Group | null;
+
+  @Column({ type: "boolean", default: false })
+  postedAsGroup!: boolean;
 }

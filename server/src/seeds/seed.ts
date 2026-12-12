@@ -56,7 +56,7 @@ async function seed() {
   const posts = await postRepo.save([
     postRepo.create({
       authorId: alice.id,
-      content: 'I launched a new backend with Express + TypeORM! Migrations work like a clock.',
+      content: 'Migrations work like a clock.',
     }),
     postRepo.create({
       authorId: bob.id,
@@ -64,7 +64,7 @@ async function seed() {
     }),
     postRepo.create({
       authorId: demoUser.id,
-      content: 'My first tweet in the new app! Soon we\'ll integrate Socket.IO.',
+      content: 'My first tweet in the new app!',
     }),
   ]);
 
