@@ -17,7 +17,7 @@ import { GroupDetailPage } from "./pages/GroupDetailPage";
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="p-8 text-zinc-500">Загрузка...</div>;
+  if (loading) return <div className="p-8 text-zinc-500">Loading...</div>;
   return user ? <>{children}</> : <Navigate to="/login" replace />;
 }
 

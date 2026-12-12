@@ -47,6 +47,17 @@ export class PostsService {
       content: post.content,
       imageUrl: post.imageUrl ?? null,
       createdAt: post.createdAt,
+      postedAsGroup: Boolean((post as any).postedAsGroup),
+      groupId: (post as any).groupId ?? null,
+      group: (post as any).group
+        ? {
+            id: (post as any).group.id,
+            name: (post as any).group.name,
+            slug: (post as any).group.slug,
+            avatarUrl: (post as any).group.avatarUrl ?? null,
+            ownerId: (post as any).group.ownerId,
+          }
+        : null,
       author: {
         id: post.author.id,
         username: post.author.username,
@@ -190,6 +201,7 @@ export class PostsService {
       relations: {
         post: {
           author: true,
+          group: true,
         },
       },
       order: { createdAt: "DESC" },

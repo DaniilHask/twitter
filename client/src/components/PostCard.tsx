@@ -51,19 +51,19 @@ export function PostCard({ post, onUpdate, onDelete }: Props) {
     ? `/groups/${post.group!.id}`
     : `/profile/${post.author.username}`;
 
-  const canDelete =
-    user?.id === post.author.id ||
-    (isGroupPost && Boolean(post.group?.ownerId) && user?.id === post.group?.ownerId);
 
-  const toggleLike = async () => {
-    if (post.isLiked) {
-      await api.delete(`/posts/${post.id}/like`);
-      onUpdate({ ...post, isLiked: false, likesCount: Math.max(0, post.likesCount - 1) });
-    } else {
-      await api.post(`/posts/${post.id}/like`);
-      onUpdate({ ...post, isLiked: true, likesCount: post.likesCount + 1 });
-    }
-  };
+  const safeLikesCount = Number(post.likesCount) || 0;
+
+const toggleLike = async () => {
+  const currentLikes = Number(post.likesCount) || 0;
+  if (post.isLiked) {
+    await api.delete(`/posts/${post.id}/like`);
+    onUpdate({ ...post, isLiked: false, likesCount: Math.max(0, currentLikes - 1) });
+  } else {
+    await api.post(`/posts/${post.id}/like`);
+    onUpdate({ ...post, isLiked: true, likesCount: currentLikes + 1 });
+  }
+};
 
   const handleDelete = async () => {
     await api.delete(`/posts/${post.id}`);
@@ -98,15 +98,6 @@ export function PostCard({ post, onUpdate, onDelete }: Props) {
               </span>
             </div>
 
-            {canDelete && (
-              <button
-                onClick={handleDelete}
-                className="text-slate-500 hover:text-rose-400 transition p-1 cursor-pointer"
-                title="Delete post"
-              >
-                <Trash2 size={16} />
-              </button>
-            )}
           </div>
 
           <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] text-slate-100">
@@ -129,7 +120,7 @@ export function PostCard({ post, onUpdate, onDelete }: Props) {
               }`}
             >
               <Heart size={18} fill={post.isLiked ? 'currentColor' : 'none'} />
-              <span>{post.likesCount}</span>
+              <span>{safeLikesCount}</span>
             </button>
           </div>
         </div>

@@ -1,13 +1,18 @@
 import type { Request, Response } from "express";
-import { IsNull } from "typeorm";
+import { In } from "typeorm";
+import { getIO } from "../socket.js";
+import { Like } from "../entities/Like.js";
 import { AppDataSource } from "../config/data-source.js";
 import { Group } from "../entities/Group.js";
 import { GroupMember } from "../entities/GroupMember.js";
 import { Post } from "../entities/Post.js";
+import { NotificationsService } from "../modules/notifications/notifications.service.js";
 
 const groupRepo = () => AppDataSource.getRepository(Group);
 const memberRepo = () => AppDataSource.getRepository(GroupMember);
 const postRepo = () => AppDataSource.getRepository(Post);
+const likeRepo = () => AppDataSource.getRepository(Like);
+const notificationsService = new NotificationsService();
 
 function slugify(text: string): string {
   const base = text
@@ -156,7 +161,7 @@ export async function updateGroup(req: Request, res: Response) {
 }
 
 export async function getGroupById(req: Request, res: Response) {
-  const userId = (req as any).user?.id;
+  const userId = (req as any).userId ?? (req as any).user?.id;
   const id = String(req.params.id);
 
   const group = await groupRepo().findOne({
@@ -180,6 +185,39 @@ export async function getGroupById(req: Request, res: Response) {
     },
     order: { createdAt: "DESC" },
   });
+
+  const postIds = posts.map((p) => p.id);
+  const countsMap = new Map<string, number>();
+  const likedPostIds = new Set<string>();
+
+  if (postIds.length > 0) {
+    const rawCounts = await likeRepo()
+      .createQueryBuilder("like")
+      .select("like.postId", "postId")
+      .addSelect("COUNT(*)", "count")
+      .where("like.postId IN (:...postIds)", { postIds })
+      .groupBy("like.postId")
+      .getRawMany<{ postId: string; count: string }>();
+
+    for (const row of rawCounts) {
+      countsMap.set(row.postId, Number(row.count) || 0);
+    }
+
+    if (userId) {
+      const userLikes = await likeRepo().find({
+        where: { userId, postId: In(postIds) },
+      });
+      for (const l of userLikes) {
+        likedPostIds.add(l.postId);
+      }
+    }
+  }
+
+  const formattedPosts = posts.map((p) => ({
+    ...p,
+    likesCount: countsMap.get(p.id) ?? 0,
+    isLiked: likedPostIds.has(p.id),
+  }));
 
   res.json({
     id: group.id,
@@ -207,7 +245,7 @@ export async function getGroupById(req: Request, res: Response) {
     })),
     isMember: Boolean(userId && group.members.some((m) => m.userId === userId)),
     isOwner: Boolean(userId && group.ownerId === userId),
-    posts,
+    posts: formattedPosts,
   });
 }
 
@@ -260,7 +298,7 @@ export async function leaveGroup(req: Request, res: Response) {
 }
 
 export async function createGroupPost(req: Request, res: Response) {
-  const userId = (req as any).user.id;
+  const userId = (req as any).userId ?? (req as any).user?.id;
   const id = String(req.params.id);
   const { content, imageUrl } = req.body;
 
@@ -294,6 +332,34 @@ export async function createGroupPost(req: Request, res: Response) {
       author: true,
     },
   });
+
+  const members = await memberRepo().find({
+    where: { groupId: group.id },
+  });
+
+  const subscriberIds = Array.from(
+    new Set(
+      members
+        .map((m) => m.userId)
+        .filter((memberUserId) => memberUserId && memberUserId !== userId),
+    ),
+  );
+
+  const io = getIO();
+  for (const recipientId of subscriberIds) {
+    io.to(`user:${recipientId}`).emit("group:post:new", {
+      groupId: group.id,
+      post: fullPost,
+    });
+
+    await notificationsService.createAndEmit({
+      recipientId,
+      actorId: userId,
+      type: "NEW_GROUP_POST",
+      message: `New post from the group «${group.name}»`,
+      link: `/groups/${group.id}`,
+    });
+  }
 
   return res.status(201).json(fullPost);
 }
