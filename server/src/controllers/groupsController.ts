@@ -24,8 +24,42 @@ function slugify(text: string): string {
   return `${base || "group"}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function formatGroupPost(
+  post: Post,
+  groupFallback: Group,
+  likesCount = 0,
+  isLiked = false,
+) {
+  const g = (post as any).group ?? groupFallback;
+  return {
+    id: post.id,
+    content: post.content,
+    imageUrl: post.imageUrl ?? null,
+    createdAt: post.createdAt,
+    postedAsGroup: true,
+    groupId: g.id,
+    group: {
+      id: g.id,
+      name: g.name,
+      slug: g.slug,
+      avatarUrl: g.avatarUrl ?? null,
+      ownerId: g.ownerId,
+    },
+    author: post.author
+      ? {
+          id: post.author.id,
+          username: post.author.username,
+          displayName: post.author.displayName,
+          avatarUrl: post.author.avatarUrl ?? null,
+        }
+      : undefined,
+    likesCount,
+    isLiked,
+  };
+}
+
 export async function listGroups(req: Request, res: Response) {
-  const userId = (req as any).user?.id;
+  const userId = (req as any).userId ?? (req as any).user?.id;
   const groups = await groupRepo().find({
     relations: {
       owner: true,
@@ -60,7 +94,7 @@ export async function listGroups(req: Request, res: Response) {
 }
 
 export async function createGroup(req: Request, res: Response) {
-  const userId = (req as any).user.id;
+  const userId = (req as any).userId ?? (req as any).user?.id;
   const { name, description, avatarUrl, bannerUrl } = req.body;
 
   if (!name || !String(name).trim()) {
@@ -94,7 +128,7 @@ export async function createGroup(req: Request, res: Response) {
 }
 
 export async function updateGroup(req: Request, res: Response) {
-  const userId = (req as any).user.id;
+  const userId = (req as any).userId ?? (req as any).user?.id;
   const id = String(req.params.id);
   const { name, description, avatarUrl, bannerUrl } = req.body;
 
@@ -182,7 +216,8 @@ export async function getGroupById(req: Request, res: Response) {
     where: { groupId: group.id },
     relations: {
       author: true,
-    },
+      group: true,
+    } as any,
     order: { createdAt: "DESC" },
   });
 
@@ -213,11 +248,9 @@ export async function getGroupById(req: Request, res: Response) {
     }
   }
 
-  const formattedPosts = posts.map((p) => ({
-    ...p,
-    likesCount: countsMap.get(p.id) ?? 0,
-    isLiked: likedPostIds.has(p.id),
-  }));
+  const formattedPosts = posts.map((p) =>
+    formatGroupPost(p, group, countsMap.get(p.id) ?? 0, likedPostIds.has(p.id)),
+  );
 
   res.json({
     id: group.id,
@@ -250,7 +283,7 @@ export async function getGroupById(req: Request, res: Response) {
 }
 
 export async function joinGroup(req: Request, res: Response) {
-  const userId = (req as any).user.id;
+  const userId = (req as any).userId ?? (req as any).user?.id;
   const id = String(req.params.id);
 
   const group = await groupRepo().findOne({ where: { id } });
@@ -279,7 +312,7 @@ export async function joinGroup(req: Request, res: Response) {
 }
 
 export async function leaveGroup(req: Request, res: Response) {
-  const userId = (req as any).user.id;
+  const userId = (req as any).userId ?? (req as any).user?.id;
   const id = String(req.params.id);
 
   const group = await groupRepo().findOne({ where: { id } });
@@ -298,68 +331,80 @@ export async function leaveGroup(req: Request, res: Response) {
 }
 
 export async function createGroupPost(req: Request, res: Response) {
-  const userId = (req as any).userId ?? (req as any).user?.id;
-  const id = String(req.params.id);
-  const { content, imageUrl } = req.body;
+  try {
+    const userId = (req as any).userId ?? (req as any).user?.id;
+    const id = String(req.params.id);
+    const { content, imageUrl } = req.body;
 
-  const group = await groupRepo().findOne({ where: { id } });
-  if (!group) {
-    return res.status(404).json({ message: "Group not found" });
-  }
+    const group = await groupRepo().findOne({ where: { id } });
+    if (!group) {
+      return res.status(404).json({ message: "Group not found" });
+    }
 
-  if (group.ownerId !== userId) {
-    return res.status(403).json({
-      message: "Only the group creator can publish posts in this group",
-    });
-  }
+    if (group.ownerId !== userId) {
+      return res.status(403).json({
+        message: "Only the group creator can publish posts in this group",
+      });
+    }
 
-  if (!content || !String(content).trim()) {
-    return res.status(400).json({ message: "Post content is required" });
-  }
+    if (!content || !String(content).trim()) {
+      return res.status(400).json({ message: "Post content is required" });
+    }
 
-  const post = postRepo().create({
-    content: String(content).trim(),
-    imageUrl: imageUrl || null,
-    authorId: userId,
-    groupId: group.id,
-    postedAsGroup: true,
-  });
-
-  const saved = await postRepo().save(post);
-  const fullPost = await postRepo().findOne({
-    where: { id: saved.id },
-    relations: {
-      author: true,
-    },
-  });
-
-  const members = await memberRepo().find({
-    where: { groupId: group.id },
-  });
-
-  const subscriberIds = Array.from(
-    new Set(
-      members
-        .map((m) => m.userId)
-        .filter((memberUserId) => memberUserId && memberUserId !== userId),
-    ),
-  );
-
-  const io = getIO();
-  for (const recipientId of subscriberIds) {
-    io.to(`user:${recipientId}`).emit("group:post:new", {
+    const post: Post = postRepo().create({
+      content: String(content).trim(),
+      imageUrl: imageUrl || null,
+      authorId: userId,
       groupId: group.id,
-      post: fullPost,
+      postedAsGroup: true,
+    } as Partial<Post>);
+
+    const saved = await postRepo().save(post);
+    const fullPost = await postRepo().findOne({
+      where: { id: saved.id },
+      relations: {
+        author: true,
+        group: true,
+      } as any,
     });
 
-    await notificationsService.createAndEmit({
-      recipientId,
-      actorId: userId,
-      type: "NEW_GROUP_POST",
-      message: `New post from the group «${group.name}»`,
-      link: `/groups/${group.id}`,
+    const formatted = formatGroupPost(fullPost ?? saved, group, 0, false);
+
+    const members = await memberRepo().find({
+      where: { groupId: group.id },
     });
+
+    const subscriberIds = Array.from(
+      new Set(
+        members
+          .map((m) => m.userId)
+          .filter((memberUserId) => memberUserId && memberUserId !== userId),
+      ),
+    );
+
+    try {
+      const io = getIO();
+      for (const recipientId of subscriberIds) {
+        io.to(`user:${recipientId}`).emit("group:post:new", {
+          groupId: group.id,
+          post: formatted,
+        });
+
+        await notificationsService.createAndEmit({
+          recipientId,
+          actorId: userId,
+          type: "NEW_GROUP_POST" as any,
+          message: `New post from the group «${group.name}»`,
+          link: `/groups/${group.id}`,
+        });
+      }
+    } catch (notifyErr) {
+      console.error("Failed to emit group post notification:", notifyErr);
+    }
+
+    return res.status(201).json(formatted);
+  } catch (err) {
+    console.error("createGroupPost error:", err);
+    return res.status(500).json({ message: "Failed to create group post" });
   }
-
-  return res.status(201).json(fullPost);
 }

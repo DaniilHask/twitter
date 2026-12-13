@@ -195,6 +195,7 @@ export class PostsService {
     const candidates = await this.postRepo
       .createQueryBuilder("post")
       .leftJoinAndSelect("post.author", "author")
+      .leftJoinAndSelect("post.group", "group")
       .where("post.content ILIKE :pattern", {
         pattern: `%#${normalizedTag}%`,
       })
@@ -231,7 +232,7 @@ export class PostsService {
 
     const [posts, total] = await this.postRepo.findAndCount({
       where: { authorId: In(authorIds) },
-      relations: { author: true },
+      relations: { author: true, group: true } as any,
       order: { createdAt: "DESC" },
       skip: (page - 1) * limit,
       take: limit,
@@ -265,6 +266,7 @@ export class PostsService {
     const qb = this.postRepo
       .createQueryBuilder("post")
       .leftJoinAndSelect("post.author", "author")
+      .leftJoinAndSelect("post.group", "group")
       .orderBy("post.createdAt", "DESC")
       .skip((page - 1) * limit)
       .take(limit);

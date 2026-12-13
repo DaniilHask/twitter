@@ -193,8 +193,8 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
               onClick={toggleLike}
               className={`flex items-center gap-1.5 text-sm transition cursor-pointer ${
                 post.isLiked
-                  ? "text-rose-500"
-                  : "text-slate-400 hover:text-rose-400"
+                  ? "text-teal-300"
+                  : "text-slate-400 hover:text-teal-300"
               }`}
             >
               <Heart size={18} fill={post.isLiked ? "currentColor" : "none"} />

@@ -17,6 +17,7 @@ import {
   Sparkles,
   ChevronRight,
   Hash,
+  SquarePen,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
@@ -123,7 +124,6 @@ export function Layout() {
           }
         }
       `}</style>
-
       <div
         aria-hidden="true"
         className="pointer-events-none fixed -top-32 left-1/4 h-96 w-96 rounded-full bg-teal-500/8 blur-3xl"
@@ -132,7 +132,6 @@ export function Layout() {
         aria-hidden="true"
         className="pointer-events-none fixed bottom-0 right-1/4 h-[26rem] w-[26rem] rounded-full bg-cyan-600/8 blur-3xl"
       />
-
       <div className="relative flex w-full min-h-screen min-w-0">
         <aside
           style={{ animationDelay: "40ms" }}
@@ -300,6 +299,15 @@ export function Layout() {
                 )}
               </NavLink>
             </nav>
+
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="w-full flex mt-40 items-center justify-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 font-bold text-sm shadow-[0_8px_24px_-8px_rgba(20,184,166,0.65)] transition-all duration-200 cursor-pointer"
+            >
+              <SquarePen size={18} className="shrink-0" />
+              <span className="hidden md:inline">Create post</span>
+            </button>
           </div>
 
           <div className="space-y-2.5 pt-4 border-t border-teal-900/30">
@@ -463,6 +471,9 @@ export function Layout() {
                   </div>
                 </div>
               )}
+              {/* <div className="rounded-2xl bg-[#07151a]/85 border border-teal-900/40 p-3.5 shadow-[0_14px_34px_-18px_rgba(0,0,0,0.85)]">
+                Add
+              </div> */}
             </div>
           </aside>
         )}

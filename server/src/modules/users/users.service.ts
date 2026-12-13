@@ -42,11 +42,13 @@ export class UsersService {
       this.followRepo.countBy({ followingId: user.id }),
       this.followRepo.countBy({ followerId: user.id }),
       this.followRepo.findOneBy({ followerId: currentUserId, followingId: user.id }),
-      this.postRepo.find({
-        where: { authorId: user.id },
-        relations: { author: true },
-        order: { createdAt: 'DESC' },
-      }),
+      this.postRepo
+        .createQueryBuilder('post')
+        .leftJoinAndSelect('post.author', 'author')
+        .where('post.authorId = :authorId', { authorId: user.id })
+        .andWhere('(post.groupId IS NULL AND COALESCE(post.postedAsGroup, false) = false)')
+        .orderBy('post.createdAt', 'DESC')
+        .getMany(),
     ]);
 
     const postIds = posts.map((p) => p.id);

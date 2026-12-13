@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { api } from '../api/client';
 import { PostCard, type PostItem } from '../components/PostCard';
 
@@ -24,24 +25,41 @@ export function ExplorePage() {
 
   return (
     <div>
-      <div className="sticky top-0 bg-black/80 backdrop-blur border-b border-zinc-800 p-4 space-y-3">
-        <input
-          type="text"
-          placeholder="Search posts or users..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="w-full px-4 py-2.5 rounded-full bg-zinc-900 border border-zinc-800 focus:border-sky-500 outline-none"
-        />
-        <div className="flex gap-4 text-sm font-bold">
+      <div className="sticky top-0 z-10 bg-[#050f13]/85 backdrop-blur-xl border-b border-teal-900/35 p-4 space-y-3">
+        <div className="relative">
+          <Search
+            size={18}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+          <input
+            type="text"
+            placeholder="Search posts or users..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#07151a] border border-teal-900/40 text-slate-100 placeholder-slate-500 focus:border-teal-400/50 focus:ring-1 focus:ring-teal-400/20 outline-none transition"
+          />
+        </div>
+
+        <div className="flex gap-6 text-sm font-semibold">
           <button
+            type="button"
             onClick={() => setTab('posts')}
-            className={`pb-2 border-b-2 ${tab === 'posts' ? 'border-sky-500 text-white' : 'border-transparent text-zinc-500'}`}
+            className={`pb-2 border-b-2 transition cursor-pointer ${
+              tab === 'posts'
+                ? 'border-teal-400 text-teal-200'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
           >
             Posts
           </button>
           <button
+            type="button"
             onClick={() => setTab('users')}
-            className={`pb-2 border-b-2 ${tab === 'users' ? 'border-sky-500 text-white' : 'border-transparent text-zinc-500'}`}
+            className={`pb-2 border-b-2 transition cursor-pointer ${
+              tab === 'users'
+                ? 'border-teal-400 text-teal-200'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
           >
             Users
           </button>
@@ -61,17 +79,17 @@ export function ExplorePage() {
             <Link
               key={u.id}
               to={`/profile/${u.username}`}
-              className="flex items-center gap-3 p-4 border-b border-zinc-800 hover:bg-zinc-950 transition"
+              className="flex items-center gap-3.5 p-4 border-b border-teal-900/25 hover:bg-[#07151a]/50 transition"
             >
               <img
                 src={u.avatarUrl || `https://api.dicebear.com/9.x/identicon/svg?seed=${u.username}`}
                 alt={u.displayName}
-                className="w-11 h-11 rounded-full object-cover"
+                className="w-11 h-11 rounded-full object-cover bg-[#08171c] border border-teal-500/20 shrink-0"
               />
-              <div>
-                <div className="font-bold">{u.displayName}</div>
-                <div className="text-sm text-zinc-500">@{u.username}</div>
-                {u.bio && <p className="text-sm text-zinc-300 mt-1">{u.bio}</p>}
+              <div className="min-w-0">
+                <div className="font-bold text-slate-100 truncate">{u.displayName}</div>
+                <div className="text-sm text-teal-400/75 truncate">@{u.username}</div>
+                {u.bio && <p className="text-sm text-slate-300 mt-1 break-words">{u.bio}</p>}
               </div>
             </Link>
           ))}

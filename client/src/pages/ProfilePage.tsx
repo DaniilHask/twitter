@@ -18,10 +18,23 @@ export function ProfilePage() {
   const [followingModal, setFollowingModal] = useState(false);
   const [followingList, setFollowingList] = useState<any[]>([]);
 
+type ProfilePostItem = PostItem & {
+    postedAsGroup?: boolean;
+    groupId?: string | null;
+  };
+
+  const isPersonalProfilePost = (post: ProfilePostItem) =>
+    !post.postedAsGroup && !post.groupId;
+
   const loadProfile = async () => {
     if (!username) return;
     const { data } = await api.get(`/users/${username}`);
-    setProfile(data);
+    setProfile({
+      ...data,
+      posts: Array.isArray(data.posts)
+        ? data.posts.filter(isPersonalProfilePost)
+        : [],
+    });
     setDisplayName(data.displayName);
     setBio(data.bio || '');
     setAvatarUrl(data.avatarUrl || '');
@@ -70,6 +83,18 @@ export function ProfilePage() {
     setFollowingList(data);
     setFollowingModal(true);
   };
+
+  useEffect(() => {
+    if (followingModal) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [followingModal]);
 
   if (!profile) {
     return (
@@ -247,28 +272,32 @@ export function ProfilePage() {
         </form>
       )}
 
-      <div
+     <div
         style={{ animationDelay: "180ms" }}
         className="kova-profile-enter divide-y divide-teal-900/25"
       >
-        {profile.posts.map((post: PostItem) => (
-          <PostCard
-            key={post.id}
-            post={post}
-            onUpdate={(u) =>
-              setProfile({
-                ...profile,
-                posts: profile.posts.map((p: PostItem) => (p.id === u.id ? u : p)),
-              })
-            }
-            onDelete={(id) =>
-              setProfile({
-                ...profile,
-                posts: profile.posts.filter((p: PostItem) => p.id !== id),
-              })
-            }
-          />
-        ))}
+        {(profile.posts || [])
+          .filter(isPersonalProfilePost)
+          .map((post: ProfilePostItem) => (
+            <PostCard
+              key={post.id}
+              post={post}
+              onUpdate={(u) =>
+                setProfile({
+                  ...profile,
+                  posts: profile.posts
+                    .map((p: ProfilePostItem) => (p.id === u.id ? { ...p, ...u } : p))
+                    .filter(isPersonalProfilePost),
+                })
+              }
+              onDelete={(id) =>
+                setProfile({
+                  ...profile,
+                  posts: profile.posts.filter((p: ProfilePostItem) => p.id !== id),
+                })
+              }
+            />
+          ))}
       </div>
 
       {followingModal && (
