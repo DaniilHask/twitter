@@ -3,16 +3,27 @@ import { AppDataSource } from "../../config/data-source.js";
 import { Post } from "../../entities/Post.js";
 import { Follow } from "../../entities/Follow.js";
 import { Like } from "../../entities/Like.js";
+import { User } from "../../entities/User.js";
 import { ApiError } from "../../common/ApiError.js";
 import type { CreatePostDto } from "./posts.schema.js";
 import { getIO } from "../../socket.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 
+const HASHTAG_REGEX = /#([a-zA-Z0-9_а-яА-ЯёЁіІїЇєЄґҐ]+)/g;
+
 export class PostsService {
   private postRepo = AppDataSource.getRepository(Post);
   private followRepo = AppDataSource.getRepository(Follow);
   private likeRepo = AppDataSource.getRepository(Like);
+  private userRepo = AppDataSource.getRepository(User);
   private notificationsService = new NotificationsService();
+
+  private extractHashtags(content: string): string[] {
+    const matches = content.match(HASHTAG_REGEX) || [];
+    return Array.from(
+      new Set(matches.map((raw) => raw.slice(1).toLowerCase())),
+    );
+  }
 
   private async formatPosts(posts: Post[], currentUserId?: string) {
     if (posts.length === 0) return [];
@@ -86,6 +97,8 @@ export class PostsService {
     const followers = await this.followRepo.find({
       where: { followingId: authorId },
     });
+    const followerIds = new Set(followers.map((f) => f.followerId));
+
     const io = getIO();
     for (const f of followers) {
       io.to(`user:${f.followerId}`).emit("post:new", {
@@ -102,7 +115,111 @@ export class PostsService {
       });
     }
 
+    const mentionedUsernames = Array.from(
+      new Set(
+        (dto.content.match(/(?:^|\s)@([a-zA-Z0-9_]+)/g) || []).map((match) =>
+          match.trim().slice(1),
+        ),
+      ),
+    );
+
+    if (mentionedUsernames.length > 0) {
+      const mentionedUsers = await this.userRepo.find({
+        where: { username: In(mentionedUsernames) },
+      });
+
+      for (const mentionedUser of mentionedUsers) {
+        if (mentionedUser.id === authorId) continue;
+        if (followerIds.has(mentionedUser.id)) continue;
+
+        await this.notificationsService.createAndEmit({
+          recipientId: mentionedUser.id,
+          actorId: authorId,
+          type: "NEW_POST",
+          message: `${formatted.author.displayName} (@${formatted.author.username}) згадав(ла) вас у пості`,
+          link: "/",
+        });
+      }
+    }
+
     return formatted;
+  }
+
+  async getTrendingHashtags(limit = 10) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 30);
+
+    const posts = await this.postRepo.find({
+      select: {
+        id: true,
+        content: true,
+      },
+      order: { createdAt: "DESC" },
+      take: 300,
+    });
+
+    const counts = new Map<string, number>();
+
+    for (const post of posts) {
+      const tags = this.extractHashtags(post.content);
+      for (const tag of tags) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, safeLimit)
+      .map(([tag, count]) => ({ tag, count }));
+  }
+
+  async getPostsByHashtag(
+    rawTag: string,
+    currentUserId: string,
+    page = 1,
+    limit = 10,
+  ) {
+    const normalizedTag = rawTag.replace(/^#/, "").trim().toLowerCase();
+    if (!normalizedTag) {
+      return {
+        tag: "",
+        items: [],
+        meta: {
+          page,
+          limit,
+          total: 0,
+          totalPages: 0,
+        },
+      };
+    }
+
+    const candidates = await this.postRepo
+      .createQueryBuilder("post")
+      .leftJoinAndSelect("post.author", "author")
+      .where("post.content ILIKE :pattern", {
+        pattern: `%#${normalizedTag}%`,
+      })
+      .orderBy("post.createdAt", "DESC")
+      .getMany();
+
+    const matchedPosts = candidates.filter((p) =>
+      this.extractHashtags(p.content).includes(normalizedTag),
+    );
+
+    const total = matchedPosts.length;
+    const offset = (page - 1) * limit;
+    const paginatedPosts = matchedPosts.slice(offset, offset + limit);
+    const items = await this.formatPosts(paginatedPosts, currentUserId);
+
+    return {
+      tag: normalizedTag,
+      items,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   async getFeed(userId: string, page: number, limit: number) {
@@ -139,6 +256,12 @@ export class PostsService {
     limit: number,
     search?: string,
   ) {
+    const trimmed = search?.trim();
+
+    if (trimmed?.startsWith("#") && trimmed.length > 1) {
+      return this.getPostsByHashtag(trimmed.slice(1), currentUserId, page, limit);
+    }
+
     const qb = this.postRepo
       .createQueryBuilder("post")
       .leftJoinAndSelect("post.author", "author")
@@ -146,8 +269,8 @@ export class PostsService {
       .skip((page - 1) * limit)
       .take(limit);
 
-    if (search) {
-      qb.where("post.content ILIKE :search", { search: `%${search}%` });
+    if (trimmed) {
+      qb.where("post.content ILIKE :search", { search: `%${trimmed}%` });
     }
 
     const [posts, total] = await qb.getManyAndCount();

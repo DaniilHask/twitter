@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 import {
   Home,
   Heart,
@@ -10,6 +16,7 @@ import {
   Users,
   Sparkles,
   ChevronRight,
+  Hash,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/client";
@@ -23,11 +30,22 @@ interface SuggestedGroup {
   membersCount?: number;
 }
 
+interface TrendingHashtag {
+  tag: string;
+  count: number;
+}
+
 export function Layout() {
   const { user, logout, unreadNotifications } = useAuth();
   const navigate = useNavigate();
+  const { tag: routeTag } = useParams<{ tag?: string }>();
   const [avatarError, setAvatarError] = useState(false);
   const [suggestedGroups, setSuggestedGroups] = useState<SuggestedGroup[]>([]);
+  const [trendingTags, setTrendingTags] = useState<TrendingHashtag[]>([]);
+
+  const activeTag = routeTag
+    ? decodeURIComponent(routeTag).replace(/^#/, "").trim().toLowerCase()
+    : null;
 
   useEffect(() => {
     setAvatarError(false);
@@ -42,8 +60,16 @@ export function Layout() {
           setSuggestedGroups(data);
         }
       })
-      .catch(() => {
-      });
+      .catch(() => {});
+
+    api
+      .get("/posts/hashtags/trending?limit=8")
+      .then(({ data }) => {
+        if (active && Array.isArray(data)) {
+          setTrendingTags(data);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -53,6 +79,16 @@ export function Layout() {
   const handleLogout = async () => {
     await logout();
     navigate("/login");
+  };
+
+  const handleTagClick = (tag: string) => {
+    const normalized = tag.replace(/^#/, "").trim().toLowerCase();
+    if (!normalized) return;
+    if (activeTag === normalized) {
+      navigate("/");
+      return;
+    }
+    navigate(`/hashtag/${encodeURIComponent(normalized)}`);
   };
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -314,68 +350,119 @@ export function Layout() {
           </div>
         </main>
 
-        {suggestedGroups.length > 0 && (
+        {(trendingTags.length > 0 || suggestedGroups.length > 0) && (
           <aside
             style={{ animationDelay: "180ms" }}
             className="kova-shell-enter hidden xl:block w-76 shrink-0 bg-[#050f13]/65 backdrop-blur-xl px-4 py-5"
           >
-            <div className="sticky top-5 rounded-2xl bg-[#07151a]/85 border border-teal-900/40 p-3.5 shadow-[0_14px_34px_-18px_rgba(0,0,0,0.85)]">
-              <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-teal-900/30">
-                <div className="flex items-center gap-2">
-                  <Sparkles size={14} className="text-teal-400 shrink-0" />
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-teal-200">
-                    Recommended Groups
-                  </h2>
-                </div>
-                <Link
-                  to="/groups"
-                  className="text-[11px] font-medium text-teal-400 hover:text-teal-300 transition-colors"
-                >
-                  All
-                </Link>
-              </div>
-
-              <div className="space-y-1 max-h-[65vh] overflow-y-auto pr-0.5">
-                {suggestedGroups.map((group) => (
-                  <Link
-                    key={group.id}
-                    to={`/groups/${group.id}`}
-                    className="group flex items-center justify-between gap-2.5 p-2 rounded-xl border border-transparent hover:bg-[#091c22] hover:border-teal-500/20 transition-all duration-150"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="h-9 w-9 shrink-0 rounded-xl border border-teal-500/25 bg-[#050e12] flex items-center justify-center overflow-hidden">
-                        {group.avatarUrl ? (
-                          <img
-                            src={group.avatarUrl}
-                            alt={group.name}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <span className="text-xs font-bold text-teal-300 uppercase">
-                            {group.name.slice(0, 1)}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-100 group-hover:text-teal-300 truncate transition-colors">
-                          {group.name}
-                        </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          {typeof group.membersCount === "number"
-                            ? `${group.membersCount} members`
-                            : `@${group.slug}`}
-                        </div>
-                      </div>
+            <div className="sticky top-5 space-y-4">
+              {trendingTags.length > 0 && (
+                <div className="rounded-2xl bg-[#07151a]/85 border border-teal-900/40 p-3.5 shadow-[0_14px_34px_-18px_rgba(0,0,0,0.85)]">
+                  <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-teal-900/30">
+                    <div className="flex items-center gap-2">
+                      <Hash size={14} className="text-sky-400 shrink-0" />
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-teal-200">
+                        Trending Hashtags
+                      </h2>
                     </div>
+                    {activeTag && (
+                      <button
+                        type="button"
+                        onClick={() => navigate("/")}
+                        className="text-[11px] font-medium text-sky-400 hover:text-sky-300 transition-colors cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
 
-                    <ChevronRight
-                      size={14}
-                      className="text-slate-500 group-hover:text-teal-300 group-hover:translate-x-0.5 transition-all shrink-0"
-                    />
-                  </Link>
-                ))}
-              </div>
+                  <div className="space-y-1 max-h-[30vh] overflow-y-auto pr-0.5">
+                    {trendingTags.map(({ tag, count }) => {
+                      const isSelected = activeTag === tag;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => handleTagClick(tag)}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
+                            isSelected
+                              ? "bg-sky-500/20 border-sky-400/40 text-sky-200"
+                              : "border-transparent hover:bg-[#091c22] hover:border-teal-500/20 text-slate-200"
+                          }`}
+                        >
+                          <span className="text-xs font-semibold text-sky-400 truncate">
+                            #{tag}
+                          </span>
+                          <span className="text-[11px] text-slate-400 shrink-0">
+                            {count} {count === 1 ? "post" : "posts"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {suggestedGroups.length > 0 && (
+                <div className="rounded-2xl bg-[#07151a]/85 border border-teal-900/40 p-3.5 shadow-[0_14px_34px_-18px_rgba(0,0,0,0.85)]">
+                  <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-teal-900/30">
+                    <div className="flex items-center gap-2">
+                      <Sparkles size={14} className="text-teal-400 shrink-0" />
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-teal-200">
+                        Recommended Groups
+                      </h2>
+                    </div>
+                    <Link
+                      to="/groups"
+                      className="text-[11px] font-medium text-teal-400 hover:text-teal-300 transition-colors"
+                    >
+                      All
+                    </Link>
+                  </div>
+
+                  <div className="space-y-1 max-h-[38vh] overflow-y-auto pr-0.5">
+                    {suggestedGroups.map((group) => (
+                      <Link
+                        key={group.id}
+                        to={`/groups/${group.id}`}
+                        className="group flex items-center justify-between gap-2.5 p-2 rounded-xl border border-transparent hover:bg-[#091c22] hover:border-teal-500/20 transition-all duration-150"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="h-9 w-9 shrink-0 rounded-xl border border-teal-500/25 bg-[#050e12] flex items-center justify-center overflow-hidden">
+                            {group.avatarUrl ? (
+                              <img
+                                src={group.avatarUrl}
+                                alt={group.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-xs font-bold text-teal-300 uppercase">
+                                {group.name.slice(0, 1)}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-100 group-hover:text-teal-300 truncate transition-colors">
+                              {group.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">
+                              {typeof group.membersCount === "number"
+                                ? `${group.membersCount} members`
+                                : `@${group.slug}`}
+                            </div>
+                          </div>
+                        </div>
+
+                        <ChevronRight
+                          size={14}
+                          className="text-slate-500 group-hover:text-teal-300 group-hover:translate-x-0.5 transition-all shrink-0"
+                        />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </aside>
         )}

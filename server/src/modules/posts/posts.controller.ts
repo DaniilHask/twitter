@@ -36,6 +36,28 @@ export class PostsController {
     }
   }
 
+  static async getTrendingHashtags(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const rawLimit = Number(req.query.limit);
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 10;
+      const tags = await postsService.getTrendingHashtags(limit);
+      res.json(tags);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getByHashtag(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const { page, limit } = paginationQuerySchema.parse(req.query);
+      const tag = decodeURIComponent(String(req.params.tag));
+      const result = await postsService.getPostsByHashtag(tag, req.userId!, page, limit);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async getLiked(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const { page, limit } = paginationQuerySchema.parse(req.query);
