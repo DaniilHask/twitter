@@ -4,6 +4,9 @@ import { Post } from "../../entities/Post.js";
 import { Follow } from "../../entities/Follow.js";
 import { Like } from "../../entities/Like.js";
 import { User } from "../../entities/User.js";
+import { PostView } from "../../entities/PostView.js";
+import { Repost } from "../../entities/Repost.js";
+import { Comment } from "../../entities/Comment.js";
 import { ApiError } from "../../common/ApiError.js";
 import type { CreatePostDto } from "./posts.schema.js";
 import { getIO } from "../../socket.js";
@@ -16,6 +19,9 @@ export class PostsService {
   private followRepo = AppDataSource.getRepository(Follow);
   private likeRepo = AppDataSource.getRepository(Like);
   private userRepo = AppDataSource.getRepository(User);
+  private viewRepo = AppDataSource.getRepository(PostView);
+  private repostRepo = AppDataSource.getRepository(Repost);
+  private commentRepo = AppDataSource.getRepository(Comment);
   private notificationsService = new NotificationsService();
 
   private extractHashtags(content: string): string[] {
@@ -25,18 +31,96 @@ export class PostsService {
     );
   }
 
-  private async formatPosts(posts: Post[], currentUserId?: string) {
+  async attachEngagementStats(posts: Post[], currentUserId?: string) {
+    const repostsCountMap = new Map<string, number>();
+    const userRepostedSet = new Set<string>();
+    const commentsCountMap = new Map<string, number>();
+    const viewsCountMap = new Map<string, number>();
+    const userViewedSet = new Set<string>();
+
+    if (!posts.length) {
+      return {
+        repostsCountMap,
+        userRepostedSet,
+        commentsCountMap,
+        viewsCountMap,
+        userViewedSet,
+      };
+    }
+
+    const postIds = posts.map((p) => p.id);
+
+    const [allReposts, allComments, allViews] = await Promise.all([
+      this.repostRepo.find({ where: { postId: In(postIds) } }),
+      this.commentRepo.find({
+        where: { postId: In(postIds) },
+        select: { id: true, postId: true },
+      }),
+      this.viewRepo.find({ where: { postId: In(postIds) } }),
+    ]);
+
+    for (const r of allReposts) {
+      repostsCountMap.set(r.postId, (repostsCountMap.get(r.postId) ?? 0) + 1);
+      if (currentUserId && r.userId === currentUserId) {
+        userRepostedSet.add(r.postId);
+      }
+    }
+
+    for (const c of allComments) {
+      commentsCountMap.set(c.postId, (commentsCountMap.get(c.postId) ?? 0) + 1);
+    }
+
+    for (const v of allViews) {
+      viewsCountMap.set(v.postId, (viewsCountMap.get(v.postId) ?? 0) + 1);
+      if (currentUserId && v.userId === currentUserId) {
+        userViewedSet.add(v.postId);
+      }
+    }
+
+    return {
+      repostsCountMap,
+      userRepostedSet,
+      commentsCountMap,
+      viewsCountMap,
+      userViewedSet,
+    };
+  }
+
+  private async formatPosts(
+    posts: Post[],
+    currentUserId?: string,
+    repostedByMap?: Map<
+      string,
+      {
+        id: string;
+        username: string;
+        displayName: string;
+        avatarUrl: string | null;
+      }
+    >,
+  ) {
     if (posts.length === 0) return [];
 
     const postIds = posts.map((p) => p.id);
 
-    const rawCounts = await this.likeRepo
-      .createQueryBuilder("like")
-      .select("like.postId", "postId")
-      .addSelect("COUNT(*)", "count")
-      .where("like.postId IN (:...postIds)", { postIds })
-      .groupBy("like.postId")
-      .getRawMany<{ postId: string; count: string }>();
+    const [rawCounts, engagementStats] = await Promise.all([
+      this.likeRepo
+        .createQueryBuilder("like")
+        .select("like.postId", "postId")
+        .addSelect("COUNT(*)", "count")
+        .where("like.postId IN (:...postIds)", { postIds })
+        .groupBy("like.postId")
+        .getRawMany<{ postId: string; count: string }>(),
+      this.attachEngagementStats(posts, currentUserId),
+    ]);
+
+    const {
+      repostsCountMap,
+      userRepostedSet,
+      commentsCountMap,
+      viewsCountMap,
+      userViewedSet,
+    } = engagementStats;
 
     const countsMap = new Map<string, number>();
     for (const row of rawCounts) {
@@ -77,6 +161,12 @@ export class PostsService {
       },
       likesCount: countsMap.get(post.id) ?? 0,
       isLiked: likedPostIds.has(post.id),
+      repostsCount: repostsCountMap.get(post.id) ?? 0,
+      isReposted: userRepostedSet.has(post.id),
+      commentsCount: commentsCountMap.get(post.id) ?? 0,
+      viewsCount: viewsCountMap.get(post.id) ?? 0,
+      hasViewed: userViewedSet.has(post.id),
+      repostedBy: repostedByMap?.get(post.id) ?? null,
     }));
   }
 
@@ -223,22 +313,94 @@ export class PostsService {
     };
   }
 
-  async getFeed(userId: string, page: number, limit: number) {
+async getFeed(userId: string, page: number, limit: number) {
     const follows = await this.followRepo.find({
       where: { followerId: userId },
     });
     const followingIds = follows.map((f) => f.followingId);
-    const authorIds = [userId, ...followingIds];
+    const actorIds = Array.from(new Set([userId, ...followingIds]));
 
-    const [posts, total] = await this.postRepo.findAndCount({
-      where: { authorId: In(authorIds) },
-      relations: { author: true, group: true } as any,
-      order: { createdAt: "DESC" },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    const [authoredPosts, feedReposts] = await Promise.all([
+      this.postRepo.find({
+        where: { authorId: In(actorIds) },
+        relations: { author: true, group: true } as any,
+        order: { createdAt: "DESC" },
+      }),
+      this.repostRepo.find({
+        where: { userId: In(actorIds) },
+        relations: {
+          user: true,
+          post: {
+            author: true,
+            group: true,
+          },
+        } as any,
+        order: { createdAt: "DESC" },
+      }),
+    ]);
 
-    const items = await this.formatPosts(posts, userId);
+    const repostedByMap = new Map<
+      string,
+      {
+        id: string;
+        username: string;
+        displayName: string;
+        avatarUrl: string | null;
+      }
+    >();
+
+    const repostEntriesMap = new Map<
+      string,
+      { post: Post; sortDate: Date }
+    >();
+
+    for (const r of feedReposts) {
+      if (!r.post) continue;
+      if (!repostEntriesMap.has(r.post.id)) {
+        repostEntriesMap.set(r.post.id, {
+          post: r.post,
+          sortDate: new Date(r.createdAt),
+        });
+      }
+      if (r.user && !repostedByMap.has(r.post.id)) {
+        repostedByMap.set(r.post.id, {
+          id: r.user.id,
+          username: r.user.username,
+          displayName: r.user.displayName,
+          avatarUrl: r.user.avatarUrl ?? null,
+        });
+      }
+    }
+
+    const mergedMap = new Map<string, { post: Post; sortDate: Date }>();
+
+    for (const post of authoredPosts) {
+      const repostEntry = repostEntriesMap.get(post.id);
+      mergedMap.set(post.id, {
+        post,
+        sortDate: repostEntry
+          ? repostEntry.sortDate
+          : new Date(post.createdAt),
+      });
+    }
+
+    for (const [postId, entry] of repostEntriesMap.entries()) {
+      if (!mergedMap.has(postId)) {
+        mergedMap.set(postId, entry);
+      }
+    }
+
+    const sortedEntries = Array.from(mergedMap.values()).sort(
+      (a, b) => b.sortDate.getTime() - a.sortDate.getTime(),
+    );
+
+    const total = sortedEntries.length;
+    const offset = (page - 1) * limit;
+    const pagePosts = sortedEntries
+      .slice(offset, offset + limit)
+      .map((entry) => entry.post);
+
+    const items = await this.formatPosts(pagePosts, userId, repostedByMap);
 
     return {
       items,
@@ -260,7 +422,12 @@ export class PostsService {
     const trimmed = search?.trim();
 
     if (trimmed?.startsWith("#") && trimmed.length > 1) {
-      return this.getPostsByHashtag(trimmed.slice(1), currentUserId, page, limit);
+      return this.getPostsByHashtag(
+        trimmed.slice(1),
+        currentUserId,
+        page,
+        limit,
+      );
     }
 
     const qb = this.postRepo
@@ -346,5 +513,36 @@ export class PostsService {
         totalPages: Math.ceil(total / limit),
       },
     };
+  }
+  async repostPost(postId: string, userId: string) {
+    const post = await this.postRepo.findOneBy({ id: postId });
+    if (!post) throw ApiError.notFound("Post not found");
+
+    const existing = await this.repostRepo.findOneBy({ postId, userId });
+    if (!existing) {
+      await this.repostRepo.save(this.repostRepo.create({ postId, userId }));
+    }
+
+    const repostsCount = await this.repostRepo.countBy({ postId });
+    return { reposted: true, repostsCount };
+  }
+
+  async unrepostPost(postId: string, userId: string) {
+    await this.repostRepo.delete({ postId, userId });
+    const repostsCount = await this.repostRepo.countBy({ postId });
+    return { reposted: false, repostsCount };
+  }
+
+  async recordView(postId: string, userId: string) {
+    const post = await this.postRepo.findOneBy({ id: postId });
+    if (!post) throw ApiError.notFound("Post not found");
+
+    const existing = await this.viewRepo.findOneBy({ postId, userId });
+    if (!existing) {
+      await this.viewRepo.save(this.viewRepo.create({ postId, userId }));
+    }
+
+    const viewsCount = await this.viewRepo.countBy({ postId });
+    return { viewsCount, hasViewed: true };
   }
 }

@@ -19,12 +19,18 @@ export function ProfilePage() {
   const [followingList, setFollowingList] = useState<any[]>([]);
 
 type ProfilePostItem = PostItem & {
-    postedAsGroup?: boolean;
-    groupId?: string | null;
-  };
+  postedAsGroup?: boolean;
+  groupId?: string | null;
+  repostedBy?: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarUrl?: string | null;
+  } | null;
+};
 
-  const isPersonalProfilePost = (post: ProfilePostItem) =>
-    !post.postedAsGroup && !post.groupId;
+const isPersonalProfilePost = (post: ProfilePostItem) =>
+  Boolean(post.repostedBy) || (!post.postedAsGroup && !post.groupId);
 
   const loadProfile = async () => {
     if (!username) return;

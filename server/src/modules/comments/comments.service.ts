@@ -1,0 +1,138 @@
+import { In } from "typeorm";
+import { AppDataSource } from "../../config/data-source.js";
+import { Comment } from "../../entities/Comment.js";
+import { Post } from "../../entities/Post.js";
+import { ApiError } from "../../common/ApiError.js";
+
+export class CommentsService {
+  private commentRepo = AppDataSource.getRepository(Comment);
+  private postRepo = AppDataSource.getRepository(Post);
+
+  async getPostComments(postId: string) {
+    const post = await this.postRepo.findOneBy({ id: postId });
+    if (!post) throw ApiError.notFound("Post not found");
+
+    const all = await this.commentRepo.find({
+      where: { postId },
+      relations: { author: true },
+      order: { createdAt: "ASC" },
+    });
+
+    const formatted = all.map((c) => ({
+      id: c.id,
+      postId: c.postId,
+      parentId: c.parentId ?? null,
+      content: c.content,
+      createdAt: c.createdAt,
+      author: {
+        id: c.author.id,
+        username: c.author.username,
+        displayName: c.author.displayName,
+        avatarUrl: c.author.avatarUrl ?? null,
+      },
+      replies: [] as any[],
+    }));
+
+    const byId = new Map<string, any>();
+    for (const item of formatted) {
+      byId.set(item.id, item);
+    }
+
+    const roots: any[] = [];
+    for (const item of formatted) {
+      if (item.parentId && byId.has(item.parentId)) {
+        byId.get(item.parentId).replies.push(item);
+      } else {
+        roots.push(item);
+      }
+    }
+
+    return {
+      items: roots,
+      totalCount: all.length,
+    };
+  }
+
+  async createComment(
+    postId: string,
+    authorId: string,
+    content: string,
+    parentId?: string | null,
+  ) {
+    const trimmed = content.trim();
+    if (!trimmed) {
+      throw ApiError.badRequest("Comment content is required");
+    }
+
+    const post = await this.postRepo.findOneBy({ id: postId });
+    if (!post) throw ApiError.notFound("Post not found");
+
+    let normalizedParentId: string | null = null;
+    if (parentId) {
+      const parent = await this.commentRepo.findOneBy({ id: parentId, postId });
+      if (!parent) {
+        throw ApiError.notFound("Parent comment not found");
+      }
+      normalizedParentId = parent.id;
+    }
+
+    const comment = this.commentRepo.create({
+      postId,
+      authorId,
+      parentId: normalizedParentId,
+      content: trimmed,
+    });
+
+    const saved = await this.commentRepo.save(comment);
+    const full = await this.commentRepo.findOne({
+      where: { id: saved.id },
+      relations: { author: true },
+    });
+
+    return {
+      id: full!.id,
+      postId: full!.postId,
+      parentId: full!.parentId ?? null,
+      content: full!.content,
+      createdAt: full!.createdAt,
+      author: {
+        id: full!.author.id,
+        username: full!.author.username,
+        displayName: full!.author.displayName,
+        avatarUrl: full!.author.avatarUrl ?? null,
+      },
+      replies: [],
+    };
+  }
+
+  async deleteComment(commentId: string, userId: string) {
+    const comment = await this.commentRepo.findOneBy({ id: commentId });
+    if (!comment) {
+      throw ApiError.notFound("Comment not found");
+    }
+    if (comment.authorId !== userId) {
+      throw ApiError.forbidden("You can only delete your own comments");
+    }
+
+    const toDeleteIds = new Set<string>([comment.id]);
+    let frontier = [comment.id];
+
+    while (frontier.length > 0) {
+      const children = await this.commentRepo.find({
+        where: { parentId: In(frontier) },
+        select: { id: true },
+      });
+      const nextFrontier: string[] = [];
+      for (const ch of children) {
+        if (!toDeleteIds.has(ch.id)) {
+          toDeleteIds.add(ch.id);
+          nextFrontier.push(ch.id);
+        }
+      }
+      frontier = nextFrontier;
+    }
+
+    await this.commentRepo.delete({ id: In(Array.from(toDeleteIds)) });
+    return { deletedIds: Array.from(toDeleteIds), deletedCount: toDeleteIds.size };
+  }
+}

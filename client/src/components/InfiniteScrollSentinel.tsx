@@ -118,7 +118,6 @@ export function useInfiniteScroll<T>({
       return;
     }
     load(1, false, requestIdRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, load, ...deps]);
 
   useEffect(() => {

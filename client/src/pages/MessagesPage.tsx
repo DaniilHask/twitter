@@ -130,7 +130,6 @@ export function MessagesPage() {
         </div>
       </div>
 
-      {/* Окно активного диалога */}
       <div className="flex-1 flex flex-col min-w-0">
         {activePartner ? (
           <>

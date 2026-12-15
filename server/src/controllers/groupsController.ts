@@ -7,12 +7,14 @@ import { Group } from "../entities/Group.js";
 import { GroupMember } from "../entities/GroupMember.js";
 import { Post } from "../entities/Post.js";
 import { NotificationsService } from "../modules/notifications/notifications.service.js";
+import { PostsService } from "../modules/posts/posts.service.js";
 
 const groupRepo = () => AppDataSource.getRepository(Group);
 const memberRepo = () => AppDataSource.getRepository(GroupMember);
 const postRepo = () => AppDataSource.getRepository(Post);
 const likeRepo = () => AppDataSource.getRepository(Like);
 const notificationsService = new NotificationsService();
+const postsService = new PostsService();
 
 function slugify(text: string): string {
   const base = text
@@ -24,11 +26,20 @@ function slugify(text: string): string {
   return `${base || "group"}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+interface EngagementMaps {
+  repostsCountMap?: Map<string, number>;
+  userRepostedSet?: Set<string>;
+  commentsCountMap?: Map<string, number>;
+  viewsCountMap?: Map<string, number>;
+  userViewedSet?: Set<string>;
+}
+
 function formatGroupPost(
   post: Post,
   groupFallback: Group,
   likesCount = 0,
   isLiked = false,
+  stats?: EngagementMaps,
 ) {
   const g = (post as any).group ?? groupFallback;
   return {
@@ -55,6 +66,11 @@ function formatGroupPost(
       : undefined,
     likesCount,
     isLiked,
+    repostsCount: stats?.repostsCountMap?.get(post.id) ?? 0,
+    isReposted: stats?.userRepostedSet?.has(post.id) ?? false,
+    commentsCount: stats?.commentsCountMap?.get(post.id) ?? 0,
+    viewsCount: stats?.viewsCountMap?.get(post.id) ?? 0,
+    hasViewed: stats?.userViewedSet?.has(post.id) ?? false,
   };
 }
 
@@ -225,6 +241,8 @@ export async function getGroupById(req: Request, res: Response) {
   const countsMap = new Map<string, number>();
   const likedPostIds = new Set<string>();
 
+  const stats = await postsService.attachEngagementStats(posts, userId);
+
   if (postIds.length > 0) {
     const rawCounts = await likeRepo()
       .createQueryBuilder("like")
@@ -249,7 +267,13 @@ export async function getGroupById(req: Request, res: Response) {
   }
 
   const formattedPosts = posts.map((p) =>
-    formatGroupPost(p, group, countsMap.get(p.id) ?? 0, likedPostIds.has(p.id)),
+    formatGroupPost(
+      p,
+      group,
+      countsMap.get(p.id) ?? 0,
+      likedPostIds.has(p.id),
+      stats,
+    ),
   );
 
   res.json({
