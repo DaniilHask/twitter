@@ -3,7 +3,7 @@ import passport from 'passport';
 import jwt from 'jsonwebtoken';
 import type { User } from '../../entities/User.js';
 import { AuthController } from './auth.controller.js';
-import { requireAuth } from '../../common/authMiddleware.js';
+import { requireAuth } from '../../middlewares/auth.middleware.js';
 
 export const authRouter = Router();
 

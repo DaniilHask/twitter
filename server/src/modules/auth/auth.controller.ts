@@ -6,7 +6,7 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
 } from './auth.schema.js';
-import type { AuthRequest } from '../../common/authMiddleware.js';
+import type { AuthRequest } from '../../middlewares/auth.middleware.js';
 
 const authService = new AuthService();
 

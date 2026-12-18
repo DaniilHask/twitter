@@ -1,7 +1,7 @@
 import { AppDataSource } from "../../config/data-source.js";
 import { Message } from "../../entities/Message.js";
 import { User } from "../../entities/User.js";
-import { ApiError } from "../../common/ApiError.js";
+import { ApiError } from "../../utils/ApiError.js";
 import { getIO } from "../../socket.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 

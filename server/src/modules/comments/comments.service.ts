@@ -2,7 +2,8 @@ import { In } from "typeorm";
 import { AppDataSource } from "../../config/data-source.js";
 import { Comment } from "../../entities/Comment.js";
 import { Post } from "../../entities/Post.js";
-import { ApiError } from "../../common/ApiError.js";
+import { ApiError } from "../../utils/ApiError.js";
+import type { CreateCommentDto } from "./comments.schema.js";
 
 export class CommentsService {
   private commentRepo = AppDataSource.getRepository(Comment);
@@ -56,10 +57,9 @@ export class CommentsService {
   async createComment(
     postId: string,
     authorId: string,
-    content: string,
-    parentId?: string | null,
+    dto: CreateCommentDto,
   ) {
-    const trimmed = content.trim();
+    const trimmed = dto.content.trim();
     if (!trimmed) {
       throw ApiError.badRequest("Comment content is required");
     }
@@ -68,8 +68,11 @@ export class CommentsService {
     if (!post) throw ApiError.notFound("Post not found");
 
     let normalizedParentId: string | null = null;
-    if (parentId) {
-      const parent = await this.commentRepo.findOneBy({ id: parentId, postId });
+    if (dto.parentId) {
+      const parent = await this.commentRepo.findOneBy({
+        id: dto.parentId,
+        postId,
+      });
       if (!parent) {
         throw ApiError.notFound("Parent comment not found");
       }
@@ -133,6 +136,9 @@ export class CommentsService {
     }
 
     await this.commentRepo.delete({ id: In(Array.from(toDeleteIds)) });
-    return { deletedIds: Array.from(toDeleteIds), deletedCount: toDeleteIds.size };
+    return {
+      deletedIds: Array.from(toDeleteIds),
+      deletedCount: toDeleteIds.size,
+    };
   }
 }

@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { requireAuth } from '../../common/authMiddleware.js';
-import { uploadImage } from '../../common/uploadMiddleware.js';
-import { ApiError } from '../../common/ApiError.js';
+import { requireAuth } from '../../middlewares/auth.middleware.js';
+import { uploadImage } from '../../middlewares/upload.middleware.js';
+import { ApiError } from '../../utils/ApiError.js';
 
 export const uploadRouter = Router();
 

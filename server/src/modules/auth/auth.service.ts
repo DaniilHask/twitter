@@ -2,19 +2,23 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { AppDataSource } from "../../config/data-source.js";
 import { User } from "../../entities/User.js";
-import { ApiError } from "../../common/ApiError.js";
+import { ApiError } from "../../utils/ApiError.js";
 import type { RegisterDto, LoginDto } from "./auth.schema.js";
 import {
   sendVerificationEmail,
   sendPasswordResetEmail,
-} from "../../common/mailService.js";
+} from "../../providers/mail.provider.js";
+
+function getJwtSecret(): string {
+  return process.env.JWT_SECRET || 'dev-secret-change-in-production';
+}
 
 export class AuthService {
   private userRepo = AppDataSource.getRepository(User);
 
   private signToken(userId: string, rememberMe = false): string {
     const expiresIn = rememberMe ? "30d" : "7d";
-    return jwt.sign({ sub: userId }, process.env.JWT_SECRET!, { expiresIn });
+    return jwt.sign({ sub: userId }, getJwtSecret(), { expiresIn });
   }
 
   async register(dto: RegisterDto) {
@@ -49,7 +53,7 @@ export class AuthService {
 
     const verifyToken = jwt.sign(
       { sub: user.id, purpose: "verify" },
-      process.env.JWT_SECRET!,
+      getJwtSecret(),
       { expiresIn: "1d" },
     );
 
@@ -108,7 +112,7 @@ export class AuthService {
 
   async verifyEmail(token: string) {
     try {
-      const payload = jwt.verify(token, process.env.JWT_SECRET!) as {
+      const payload = jwt.verify(token, getJwtSecret()) as {
         sub: string;
         purpose?: string;
       };
@@ -140,7 +144,7 @@ export class AuthService {
     if (user) {
       const resetToken = jwt.sign(
         { sub: user.id, purpose: "reset" },
-        process.env.JWT_SECRET!,
+        getJwtSecret(),
         { expiresIn: "15m" },
       );
       try {
@@ -156,7 +160,7 @@ export class AuthService {
 
   async resetPassword(token: string, newPassword: string) {
     try {
-      const payload = jwt.verify(token, process.env.JWT_SECRET!) as {
+      const payload = jwt.verify(token, getJwtSecret()) as {
         sub: string;
         purpose?: string;
       };

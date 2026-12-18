@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { PostsController } from './posts.controller.js';
-import { requireAuth } from '../../common/authMiddleware.js';
+import { requireAuth } from '../../middlewares/auth.middleware.js';
+import { commentsRouter } from '../comments/comments.router.js';
 
 export const postsRouter = Router();
 
@@ -21,6 +22,4 @@ postsRouter.post('/:id/repost', PostsController.repost);
 postsRouter.delete('/:id/repost', PostsController.unrepost);
 postsRouter.post('/:id/view', PostsController.view);
 
-postsRouter.get('/:id/comments', PostsController.getComments);
-postsRouter.post('/:id/comments', PostsController.createComment);
-postsRouter.delete('/:id/comments/:commentId', PostsController.deleteComment);
+postsRouter.use("/:id/comments", commentsRouter);

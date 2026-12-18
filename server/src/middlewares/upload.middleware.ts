@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
-import { ApiError } from './ApiError.js';
+import { ApiError } from '../utils/ApiError.js';
 
 const uploadDir = path.resolve('uploads');
 if (!fs.existsSync(uploadDir)) {

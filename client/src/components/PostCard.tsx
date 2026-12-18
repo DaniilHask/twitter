@@ -123,7 +123,7 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
 
   const cardRef = useRef<HTMLElement | null>(null);
   const viewSentRef = useRef(false);
-
+  const [commentError, setCommentError] = useState("");
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [comments, setComments] = useState<CommentNode[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
@@ -233,10 +233,19 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
   const fetchComments = async () => {
     setLoadingComments(true);
     try {
-      const { data } = await api.get<CommentNode[]>(
+      const { data } = await api.get<CommentNode[] | { items?: CommentNode[] }>(
         `/posts/${post.id}/comments`,
       );
-      setComments(data);
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.items)
+          ? data.items
+          : [];
+      setComments(list);
+    } catch (err: any) {
+      setCommentError(
+        err?.response?.data?.message || "Failed to load comments",
+      );
     } finally {
       setLoadingComments(false);
     }
@@ -245,6 +254,7 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
   const handleToggleComments = () => {
     const nextState = !commentsOpen;
     setCommentsOpen(nextState);
+    setCommentError("");
     if (nextState && comments.length === 0) {
       fetchComments();
     }
@@ -258,21 +268,31 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
     const content = (parentId ? replyText : commentText).trim();
     if (!content) return;
 
-    await api.post(`/posts/${post.id}/comments`, { content, parentId });
+    setCommentError("");
 
-    if (parentId) {
-      setReplyText("");
-      setReplyToId(null);
-    } else {
-      setCommentText("");
+    try {
+      await api.post(`/posts/${post.id}/comments`, { content, parentId });
+
+      if (parentId) {
+        setReplyText("");
+        setReplyToId(null);
+      } else {
+        setCommentText("");
+      }
+
+      onUpdate({
+        ...post,
+        commentsCount: (Number(post.commentsCount) || 0) + 1,
+      });
+
+      await fetchComments();
+    } catch (err: any) {
+      const data = err?.response?.data;
+      const fieldMsg = Array.isArray(data?.errors)
+        ? data.errors[0]?.message
+        : null;
+      setCommentError(fieldMsg || data?.message || "Failed to post comment");
     }
-
-    onUpdate({
-      ...post,
-      commentsCount: (Number(post.commentsCount) || 0) + 1,
-    });
-
-    await fetchComments();
   };
 
   const handleDeleteComment = async (commentId: string) => {
@@ -554,6 +574,9 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
                   placeholder="Write a comment..."
                   className="flex-1 px-3 py-1.5 rounded-lg bg-[#050e12] border border-[#16323a] text-sm text-slate-100 outline-none focus:border-teal-400"
                 />
+                {commentError && (
+                  <p className="mt-2 text-xs text-rose-400">{commentError}</p>
+                )}
                 <button
                   type="submit"
                   disabled={!commentText.trim()}
@@ -576,12 +599,6 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
               )}
             </div>
           )}
-          {/* {post.repostedBy && (
-            <div className="mb-2 flex items-center gap-1.5 text-xs text-slate-400">
-              <Repeat2 size={13} className="text-emerald-400" />
-              <span>Reposted by @{post.repostedBy.username}</span>
-            </div>
-          )} */}
         </div>
       </div>
     </article>

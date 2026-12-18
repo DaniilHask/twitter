@@ -1,6 +1,7 @@
 import type { Response, NextFunction } from 'express';
-import type { AuthRequest } from '../../common/authMiddleware.js';
+import type { AuthRequest } from '../../middlewares/auth.middleware.js';
 import { MessagesService } from './messages.service.js';
+import { sendMessageSchema, userIdParamSchema } from './messages.schema.js';
 
 const messagesService = new MessagesService();
 
@@ -16,9 +17,10 @@ export class MessagesController {
 
   static async getChat(req: AuthRequest, res: Response, next: NextFunction) {
     try {
+      const { userId } = userIdParamSchema.parse(req.params);
       const chat = await messagesService.getMessagesWithUser(
         req.userId!,
-        String(req.params.userId),
+        userId,
       );
       res.json(chat);
     } catch (error) {
@@ -28,10 +30,12 @@ export class MessagesController {
 
   static async send(req: AuthRequest, res: Response, next: NextFunction) {
     try {
+      const { userId } = userIdParamSchema.parse(req.params);
+      const { content } = sendMessageSchema.parse(req.body);
       const message = await messagesService.sendMessage(
         req.userId!,
-        String(req.params.userId),
-        String(req.body.content || ''),
+        userId,
+        content,
       );
       res.status(201).json(message);
     } catch (error) {

@@ -3,7 +3,7 @@ import { User } from "../../entities/User.js";
 import { Follow } from "../../entities/Follow.js";
 import { Post } from "../../entities/Post.js";
 import { Like } from "../../entities/Like.js";
-import { ApiError } from "../../common/ApiError.js";
+import { ApiError } from "../../utils/ApiError.js";
 import type { UpdateProfileDto } from "./users.schema.js";
 import { Repost } from "../../entities/Repost.js";
 import { Comment } from "../../entities/Comment.js";

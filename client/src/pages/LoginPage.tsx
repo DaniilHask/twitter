@@ -317,6 +317,7 @@ export function LoginPage() {
                   </label>
                   <input
                     type="text"
+                    maxLength={254}
                     placeholder="name@example.com"
                     value={loginValue}
                     onChange={(e) => setLoginValue(e.target.value)}
@@ -340,6 +341,7 @@ export function LoginPage() {
                   </div>
                   <input
                     type="password"
+                    maxLength={128}
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -368,6 +370,7 @@ export function LoginPage() {
                   </label>
                   <input
                     type="email"
+                    maxLength={254}
                     placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -383,6 +386,7 @@ export function LoginPage() {
                     </label>
                     <input
                       type="text"
+                      maxLength={20}
                       placeholder="alex_dev"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
@@ -396,6 +400,7 @@ export function LoginPage() {
                     </label>
                     <input
                       type="text"
+                      maxLength={50}
                       placeholder="Alex"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
@@ -411,7 +416,8 @@ export function LoginPage() {
                   </label>
                   <input
                     type="password"
-                    placeholder="Minimum 6 characters"
+                    maxLength={128}
+                    placeholder="Minimum 8 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className={fieldClass}

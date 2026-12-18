@@ -7,7 +7,7 @@ import { User } from "../../entities/User.js";
 import { PostView } from "../../entities/PostView.js";
 import { Repost } from "../../entities/Repost.js";
 import { Comment } from "../../entities/Comment.js";
-import { ApiError } from "../../common/ApiError.js";
+import { ApiError } from "../../utils/ApiError.js";
 import type { CreatePostDto } from "./posts.schema.js";
 import { getIO } from "../../socket.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
@@ -200,7 +200,7 @@ export class PostsService {
         recipientId: f.followerId,
         actorId: authorId,
         type: "NEW_POST",
-        message: `${formatted.author.displayName} (@${formatted.author.username}) опублікував(ла) новий пост`,
+        message: `${formatted.author.displayName} (@${formatted.author.username}) published a new entry`,
         link: "/",
       });
     }
@@ -226,7 +226,7 @@ export class PostsService {
           recipientId: mentionedUser.id,
           actorId: authorId,
           type: "NEW_POST",
-          message: `${formatted.author.displayName} (@${formatted.author.username}) згадав(ла) вас у пості`,
+          message: `${formatted.author.displayName} (@${formatted.author.username}) mentioned you in a post`,
           link: "/",
         });
       }

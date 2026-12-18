@@ -188,20 +188,25 @@ export function MessagesPage() {
               )}
             </div>
 
-            <form
+           <form
               onSubmit={handleSend}
-              className="p-3.5 sm:p-4 border-t border-teal-900/35 bg-[#050f13]/85 flex gap-2.5"
+              className="p-3.5 sm:p-4 border-t border-teal-900/35 bg-[#050f13]/85 flex items-center gap-2.5 overflow-hidden"
             >
               <input
                 type="text"
+                maxLength={2000}
                 placeholder="Write a message..."
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-[#050e12] border border-[#16323a] text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-400 outline-none"
+                className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-[#050e12] border border-[#16323a] text-sm text-slate-100 placeholder:text-slate-500 focus:border-teal-400 outline-none"
               />
+              <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">
+                {text.length}/2000
+              </span>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold text-sm transition cursor-pointer shrink-0"
+                disabled={!text.trim() || text.length > 2000}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:opacity-40 disabled:pointer-events-none text-slate-950 font-semibold text-sm transition cursor-pointer shrink-0"
               >
                 <Send size={15} />
                 <span>Send</span>

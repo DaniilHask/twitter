@@ -1,5 +1,5 @@
 import type { Response, NextFunction } from 'express';
-import type { AuthRequest } from '../../common/authMiddleware.js';
+import type { AuthRequest } from '../../middlewares/auth.middleware.js';
 import { UsersService } from './users.service.js';
 import { updateProfileSchema } from './users.schema.js';
 
