@@ -5,14 +5,21 @@ import {
   createGroupSchema,
   updateGroupSchema,
   createGroupPostSchema,
+  listGroupsQuerySchema,
 } from "./groups.schema.js";
 
 const groupsService = new GroupsService();
 
 export class GroupsController {
-  static async list(req: AuthRequest, res: Response, next: NextFunction) {
+ static async list(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const result = await groupsService.listGroups(req.userId);
+      const { page, limit, search } = listGroupsQuerySchema.parse(req.query);
+      const result = await groupsService.listGroups(
+        req.userId,
+        page,
+        limit,
+        search,
+      );
       res.json(result);
     } catch (err) {
       next(err);

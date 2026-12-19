@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { ConfirmModal } from "./ConfirmModal";
 
 export interface PostItem {
   id: string;
@@ -52,6 +53,8 @@ interface CommentNode {
   parentId: string | null;
   content: string;
   createdAt: string;
+  likesCount?: number;
+  isLiked?: boolean;
   author: {
     id: string;
     username: string;
@@ -67,6 +70,28 @@ interface Props {
   onDelete: (id: string) => void;
   onSelectHashtag?: (tag: string) => void;
   repostedBy?: { id: string; username: string; displayName: string } | null;
+}
+
+type DeleteTarget =
+  | { kind: "post" }
+  | { kind: "comment"; commentId: string; isReply: boolean }
+  | null;
+
+function updateCommentInTree(
+  nodes: CommentNode[],
+  commentId: string,
+  updater: (node: CommentNode) => CommentNode,
+): CommentNode[] {
+  return nodes.map((node) => {
+    const nextNode = node.id === commentId ? updater(node) : node;
+    if (nextNode.replies && nextNode.replies.length > 0) {
+      return {
+        ...nextNode,
+        replies: updateCommentInTree(nextNode.replies, commentId, updater),
+      };
+    }
+    return nextNode;
+  });
 }
 
 function renderContentWithMentionsAndTags(
@@ -130,6 +155,9 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
   const [commentText, setCommentText] = useState("");
   const [replyToId, setReplyToId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const isGroupPost = Boolean(post.postedAsGroup && post.group);
   const displayName = isGroupPost ? post.group!.name : post.author.displayName;
@@ -147,7 +175,7 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
     ? `/groups/${post.group!.id}`
     : `/profile/${post.author.username}`;
 
-  const canDelete = Boolean(
+  const canDeletePost = Boolean(
     user &&
     (user.id === post.author.id ||
       (isGroupPost && user.id === post.group?.ownerId)),
@@ -225,9 +253,92 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
     }
   };
 
-  const handleDeletePost = async () => {
-    await api.delete(`/posts/${post.id}`);
-    onDelete(post.id);
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError("");
+
+    try {
+      if (deleteTarget.kind === "post") {
+        await api.delete(`/posts/${post.id}`);
+        setDeleteTarget(null);
+        onDelete(post.id);
+      } else {
+        const { data } = await api.delete<{ deletedCount?: number }>(
+          `/posts/${post.id}/comments/${deleteTarget.commentId}`,
+        );
+        const removed = Number(data?.deletedCount) || 1;
+        onUpdate({
+          ...post,
+          commentsCount: Math.max(
+            0,
+            (Number(post.commentsCount) || 0) - removed,
+          ),
+        });
+        setDeleteTarget(null);
+        await fetchComments();
+      }
+    } catch (err: any) {
+      setDeleteError(
+        err?.response?.data?.message ||
+          (deleteTarget.kind === "post"
+            ? "Failed to delete post."
+            : "Failed to delete comment."),
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const toggleCommentLike = async (comment: CommentNode) => {
+    const currentLikes = Number(comment.likesCount) || 0;
+    const nextLiked = !comment.isLiked;
+    const nextCount = nextLiked
+      ? currentLikes + 1
+      : Math.max(0, currentLikes - 1);
+
+    setComments((prev) =>
+      updateCommentInTree(prev, comment.id, (node) => ({
+        ...node,
+        isLiked: nextLiked,
+        likesCount: nextCount,
+      })),
+    );
+
+    try {
+      const endpoint = `/posts/${post.id}/comments/${comment.id}/like`;
+      const { data } = nextLiked
+        ? await api.post(endpoint)
+        : await api.delete(endpoint);
+
+      if (
+        typeof data?.likesCount === "number" ||
+        typeof data?.isLiked === "boolean"
+      ) {
+        setComments((prev) =>
+          updateCommentInTree(prev, comment.id, (node) => ({
+            ...node,
+            isLiked:
+              typeof data.isLiked === "boolean" ? data.isLiked : node.isLiked,
+            likesCount:
+              typeof data.likesCount === "number"
+                ? data.likesCount
+                : node.likesCount,
+          })),
+        );
+      }
+    } catch (err: any) {
+      setComments((prev) =>
+        updateCommentInTree(prev, comment.id, (node) => ({
+          ...node,
+          isLiked: comment.isLiked,
+          likesCount: currentLikes,
+        })),
+      );
+      setCommentError(
+        err?.response?.data?.message || "Failed to update comment like",
+      );
+    }
   };
 
   const fetchComments = async () => {
@@ -295,23 +406,12 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
     }
   };
 
-  const handleDeleteComment = async (commentId: string) => {
-    const { data } = await api.delete<{ deletedCount?: number }>(
-      `/posts/${post.id}/comments/${commentId}`,
-    );
-    const removed = Number(data?.deletedCount) || 1;
-    onUpdate({
-      ...post,
-      commentsCount: Math.max(0, (Number(post.commentsCount) || 0) - removed),
-    });
-    await fetchComments();
-  };
-
   const renderCommentItem = (comment: CommentNode, depth = 0) => {
     const isOwner = Boolean(user && user.id === comment.author.id);
     const commentAvatar =
       comment.author.avatarUrl ||
       `https://api.dicebear.com/9.x/identicon/svg?seed=${encodeURIComponent(comment.author.username)}`;
+    const commentLikes = Number(comment.likesCount) || 0;
 
     return (
       <div
@@ -365,7 +465,21 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
               )}
             </p>
 
-            <div className="mt-1 flex items-center gap-3 text-xs text-slate-400">
+            <div className="mt-1.5 flex items-center gap-4 text-xs text-slate-400">
+              <button
+                type="button"
+                onClick={() => toggleCommentLike(comment)}
+                className={`inline-flex items-center gap-1 transition cursor-pointer ${
+                  comment.isLiked ? "text-teal-300" : "hover:text-teal-300"
+                }`}
+              >
+                <Heart
+                  size={13}
+                  fill={comment.isLiked ? "currentColor" : "none"}
+                />
+                <span>{commentLikes}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -382,7 +496,14 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
           {isOwner && (
             <button
               type="button"
-              onClick={() => handleDeleteComment(comment.id)}
+              onClick={() => {
+                setDeleteError("");
+                setDeleteTarget({
+                  kind: "comment",
+                  commentId: comment.id,
+                  isReply: depth > 0,
+                });
+              }}
               title="Delete comment"
               className="text-slate-500 hover:text-rose-500 p-1 rounded transition cursor-pointer shrink-0"
             >
@@ -417,7 +538,28 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
       </div>
     );
   };
+
   const isRepost = Boolean(post.repostedBy);
+
+  const modalTitle =
+    deleteTarget?.kind === "comment"
+      ? deleteTarget.isReply
+        ? "Delete reply?"
+        : "Delete comment?"
+      : isGroupPost
+        ? "Delete group post?"
+        : "Delete post?";
+
+  const modalMessage = deleteError
+    ? deleteError
+    : deleteTarget?.kind === "comment"
+      ? deleteTarget.isReply
+        ? "This reply will be permanently removed. This action cannot be undone."
+        : "This comment and any replies under it will be permanently removed. This action cannot be undone."
+      : isGroupPost
+        ? `This post will be permanently removed from ${post.group?.name || "this group"}. This action cannot be undone.`
+        : "This post will be permanently removed from your profile and feed. This action cannot be undone.";
+
   return (
     <article
       ref={cardRef}
@@ -494,10 +636,13 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
               </span>
             </div>
 
-            {canDelete && (
+            {canDeletePost && (
               <button
                 type="button"
-                onClick={handleDeletePost}
+                onClick={() => {
+                  setDeleteError("");
+                  setDeleteTarget({ kind: "post" });
+                }}
                 title="Delete post"
                 className="text-slate-500 hover:text-rose-500 p-1.5 rounded-full hover:bg-rose-500/10 transition cursor-pointer shrink-0"
               >
@@ -574,9 +719,6 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
                   placeholder="Write a comment..."
                   className="flex-1 px-3 py-1.5 rounded-lg bg-[#050e12] border border-[#16323a] text-sm text-slate-100 outline-none focus:border-teal-400"
                 />
-                {commentError && (
-                  <p className="mt-2 text-xs text-rose-400">{commentError}</p>
-                )}
                 <button
                   type="submit"
                   disabled={!commentText.trim()}
@@ -585,6 +727,9 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
                   Send
                 </button>
               </form>
+              {commentError && (
+                <p className="mt-2 text-xs text-rose-400">{commentError}</p>
+              )}
 
               {loadingComments ? (
                 <p className="mt-3 text-xs text-slate-500">
@@ -601,6 +746,19 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title={modalTitle}
+        message={modalMessage}
+        confirmLabel="Delete"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onClose={() => {
+          setDeleteError("");
+          setDeleteTarget(null);
+        }}
+      />
     </article>
   );
 }

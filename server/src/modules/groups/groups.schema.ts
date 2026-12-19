@@ -19,6 +19,12 @@ export const createGroupPostSchema = z.object({
   imageUrl: z.string().trim().nullable().optional(),
 });
 
+export const listGroupsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+  search: z.string().trim().max(100).optional(),
+});
+
 export type CreateGroupDto = z.infer<typeof createGroupSchema>;
 export type UpdateGroupDto = z.infer<typeof updateGroupSchema>;
 export type CreateGroupPostDto = z.infer<typeof createGroupPostSchema>;

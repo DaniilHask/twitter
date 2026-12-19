@@ -88,7 +88,6 @@ export function LoginPage() {
           opacity: 0;
           animation: kovaAmbientFade 1s ease-out forwards;
         }
-        /* Keep the authentication layout inside the viewport on every screen. */
         .kova-main-content {
           width: 100%;
           min-width: 0;
@@ -480,31 +479,6 @@ export function LoginPage() {
             </div>
           )}
 
-          <div
-            style={{ animationDelay: "400ms" }}
-            className="kova-enter pt-2 text-center text-xs text-slate-400"
-          >
-            {mode === "login" ? (
-              <>
-                New to KoVa?{" "}
-                <button
-                  type="button"
-                  onClick={() => switchMode("register")}
-                  className="text-teal-400 hover:text-teal-300 font-medium hover:underline transition-colors"
-                >
-                  Create an account
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => switchMode("login")}
-                className="text-teal-400 hover:text-teal-300 font-medium hover:underline transition-colors"
-              >
-                ← Back to sign in
-              </button>
-            )}
-          </div>
         </div>
       </main>
     </div>

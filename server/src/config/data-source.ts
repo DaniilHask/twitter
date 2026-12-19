@@ -14,6 +14,7 @@ import { Group } from "../entities/Group.js";
 import { Repost } from "../entities/Repost.js";
 import { PostView } from "../entities/PostView.js";
 import { Comment } from "../entities/Comment.js";
+import { CommentLike } from "../entities/CommentLike.js";
 
 dotenv.config();
 
@@ -28,7 +29,7 @@ export const AppDataSource = new DataSource({
   url: process.env.DATABASE_URL,
   synchronize: false,
   logging: process.env.NODE_ENV === "development",
-  entities: [User, Post, Like, Follow, Message, Notification, Group, GroupMember, Repost, Comment, PostView],
+  entities: [User, Post, Like, Follow, Message, Notification, Group, GroupMember, Repost, Comment, PostView, CommentLike],
   migrations: [
     path.join(
       __dirname,

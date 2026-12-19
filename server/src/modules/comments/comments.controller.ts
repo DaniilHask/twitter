@@ -9,7 +9,8 @@ export class CommentsController {
   static async listByPost(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const postId = String(req.params.id ?? req.params.postId ?? "");
-      const result = await commentsService.getPostComments(postId);
+      const currentUserId = req.userId ?? req.user?.id;
+      const result = await commentsService.getPostComments(postId, currentUserId);
       res.json(result);
     } catch (error) {
       next(error);
@@ -40,6 +41,34 @@ export class CommentsController {
         req.userId!,
       );
       res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async like(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const postId = String(req.params.id ?? req.params.postId ?? "");
+      const commentId = String(req.params.commentId ?? "");
+      const userId = req.userId ?? req.user?.id;
+      const data = await commentsService.likeComment(postId, commentId, userId!);
+      res.json(data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async unlike(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const postId = String(req.params.id ?? req.params.postId ?? "");
+      const commentId = String(req.params.commentId ?? "");
+      const userId = req.userId ?? req.user?.id;
+      const data = await commentsService.unlikeComment(
+        postId,
+        commentId,
+        userId!,
+      );
+      res.json(data);
     } catch (error) {
       next(error);
     }

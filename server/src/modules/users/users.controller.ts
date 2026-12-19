@@ -1,16 +1,16 @@
-import type { Response, NextFunction } from 'express';
-import type { AuthRequest } from '../../middlewares/auth.middleware.js';
-import { UsersService } from './users.service.js';
-import { updateProfileSchema } from './users.schema.js';
+import type { Response, NextFunction } from "express";
+import type { AuthRequest } from "../../middlewares/auth.middleware.js";
+import { UsersService } from "./users.service.js";
+import { updateProfileSchema, searchUsersQuerySchema } from "./users.schema.js";
 
 const usersService = new UsersService();
 
 export class UsersController {
   static async search(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-      const users = await usersService.searchUsers(search);
-      res.json(users);
+      const { search, page, limit } = searchUsersQuerySchema.parse(req.query);
+      const result = await usersService.searchUsers(search, page, limit);
+      res.json(result);
     } catch (error) {
       next(error);
     }
@@ -40,7 +40,10 @@ export class UsersController {
 
   static async follow(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const result = await usersService.follow(req.userId!, String(req.params.id));
+      const result = await usersService.follow(
+        req.userId!,
+        String(req.params.id),
+      );
       res.json(result);
     } catch (error) {
       next(error);
@@ -49,14 +52,21 @@ export class UsersController {
 
   static async unfollow(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const result = await usersService.unfollow(req.userId!, String(req.params.id));
+      const result = await usersService.unfollow(
+        req.userId!,
+        String(req.params.id),
+      );
       res.json(result);
     } catch (error) {
       next(error);
     }
   }
 
-  static async getFollowing(req: AuthRequest, res: Response, next: NextFunction) {
+  static async getFollowing(
+    req: AuthRequest,
+    res: Response,
+    next: NextFunction,
+  ) {
     try {
       const list = await usersService.getFollowingList(String(req.params.id));
       res.json(list);

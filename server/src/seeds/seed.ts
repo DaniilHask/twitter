@@ -246,7 +246,6 @@ async function seed() {
   }
   await groupMemberRepo.save(groupMemberships);
 
-  // 3. Подписки
   const follows: Follow[] = [];
   const followKeys = new Set<string>();
   for (let i = 0; i < users.length; i++) {

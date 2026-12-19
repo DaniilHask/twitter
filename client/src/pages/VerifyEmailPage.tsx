@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Loader2,
+  MailCheck,
+  ShieldAlert,
+} from "lucide-react";
 import { api } from "../api/client";
 
 type Status = "loading" | "success" | "error";
@@ -7,7 +14,9 @@ type Status = "loading" | "success" | "error";
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
   const [status, setStatus] = useState<Status>("loading");
-  const [message, setMessage] = useState("Please check the confirmation link....");
+  const [message, setMessage] = useState(
+    "Please wait while we check the confirmation link...",
+  );
 
   useEffect(() => {
     const token = searchParams.get("token")?.trim();
@@ -44,53 +53,107 @@ export function VerifyEmailPage() {
   }, [searchParams]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-950 text-neutral-100 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-neutral-800 bg-neutral-900 p-6 text-center space-y-4">
+    <div className="relative min-h-screen flex items-center justify-center p-4 bg-[#040b0e] text-slate-100 selection:bg-teal-500/30 selection:text-teal-100 overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed -top-32 left-1/4 h-96 w-96 rounded-full bg-teal-500/8 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 right-1/4 h-[26rem] w-[26rem] rounded-full bg-cyan-600/8 blur-3xl"
+      />
+
+      <div className="relative w-full max-w-md min-w-0 rounded-2xl border border-teal-900/35 bg-[#050f13]/90 backdrop-blur-xl p-7 sm:p-8 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)]">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-11 w-11 shrink-0 rounded-xl bg-gradient-to-br from-teal-400/15 to-cyan-500/10 border border-teal-400/30 flex items-center justify-center overflow-hidden shadow-[0_0_20px_-6px_rgba(45,212,191,0.35)]">
+            <img
+              src="/icon.png"
+              alt="KoVa logo"
+              className="h-7 w-7 object-contain"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="text-lg font-bold tracking-wide text-slate-100 leading-none">
+              KoVa
+            </div>
+            <div className="text-[10px] uppercase tracking-widest text-teal-400/80 mt-1">
+              Account Verification
+            </div>
+          </div>
+        </div>
+
+        <div className="mb-5">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-teal-500/12 border border-teal-400/25 text-teal-300 text-xs font-medium mb-2.5">
+            <MailCheck size={13} />
+            <span>Email Confirmation</span>
+          </div>
+        </div>
+
         {status === "loading" && (
-          <>
-            <h1 className="text-xl font-semibold">Email Verification</h1>
-            <p className="text-sm text-neutral-400">{message}</p>
-          </>
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <Loader2 size={22} className="text-teal-400 animate-spin shrink-0" />
+              <h1 className="text-xl font-bold tracking-tight text-white">
+                Verifying Email
+              </h1>
+            </div>
+            <div className="p-3.5 rounded-xl bg-[#081419]/90 border border-slate-800/80 text-sm text-slate-400">
+              {message}
+            </div>
+          </div>
         )}
 
         {status === "success" && (
-          <>
-            <h1 className="text-xl font-semibold text-emerald-400">
+          <div className="space-y-4">
+            <h1 className="text-2xl font-bold tracking-tight text-white">
               Email Verified
             </h1>
-            <p className="text-sm text-neutral-300">{message}</p>
-            <div className="pt-2 flex justify-center gap-3">
+            <div className="p-3.5 rounded-xl bg-teal-950/50 border border-teal-400/35 text-teal-200 text-sm flex items-start gap-2.5">
+              <CheckCircle2
+                size={18}
+                className="text-teal-300 shrink-0 mt-0.5"
+              />
+              <span>{message}</span>
+            </div>
+            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
               <Link
                 to="/"
-                className="rounded-full bg-sky-500 px-5 py-2 text-sm font-medium text-white hover:bg-sky-600 transition"
+                className="flex-1 text-center py-3 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 font-bold text-sm text-slate-950 shadow-[0_8px_24px_-8px_rgba(20,184,166,0.65)] transition-all duration-200"
               >
                 Go to Feed
               </Link>
               <Link
                 to="/login"
-                className="rounded-full border border-neutral-700 px-5 py-2 text-sm font-medium text-neutral-200 hover:bg-neutral-800 transition"
+                className="flex-1 text-center py-3 rounded-xl bg-[#081419]/90 border border-slate-800/90 hover:border-teal-500/40 font-semibold text-sm text-slate-200 hover:text-teal-200 transition-colors"
               >
                 Log in
               </Link>
             </div>
-          </>
+          </div>
         )}
 
         {status === "error" && (
-          <>
-            <h1 className="text-xl font-semibold text-rose-400">
+          <div className="space-y-4">
+            <h1 className="text-2xl font-bold tracking-tight text-white">
               Verification Error
             </h1>
-            <p className="text-sm text-neutral-300">{message}</p>
+            <div className="p-3.5 rounded-xl bg-rose-950/45 border border-rose-500/30 text-rose-200 text-sm flex items-start gap-2.5">
+              <ShieldAlert
+                size={18}
+                className="text-rose-400 shrink-0 mt-0.5"
+              />
+              <span>{message}</span>
+            </div>
             <div className="pt-2">
               <Link
                 to="/login"
-                className="inline-block rounded-full bg-neutral-800 px-5 py-2 text-sm font-medium text-neutral-100 hover:bg-neutral-700 transition"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-3 rounded-xl bg-[#081419]/90 border border-slate-800/90 hover:border-teal-500/40 text-sm font-semibold text-slate-200 hover:text-teal-200 transition-colors"
               >
-                Return to Login
+                <ArrowLeft size={15} />
+                <span>Return to Login</span>
               </Link>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

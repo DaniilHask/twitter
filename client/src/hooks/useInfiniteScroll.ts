@@ -17,6 +17,7 @@ interface UseInfiniteScrollOptions<T> {
   deps?: unknown[];
   limit?: number;
   enabled?: boolean;
+  autoLoad?: boolean;
 }
 
 function extractItemsAndHasMore<T>(
@@ -45,6 +46,10 @@ function extractItemsAndHasMore<T>(
     return { list, hasMore: page < raw.meta.totalPages };
   }
 
+  if (list.length === 0) {
+    return { list: [], hasMore: false };
+  }
+
   return { list, hasMore: list.length >= limit };
 }
 
@@ -53,6 +58,7 @@ export function useInfiniteScroll<T>({
   deps = [],
   limit = 12,
   enabled = true,
+  autoLoad = true,
 }: UseInfiniteScrollOptions<T>) {
   const [items, setItems] = useState<T[]>([]);
   const [page, setPage] = useState(1);
@@ -88,7 +94,23 @@ export function useInfiniteScroll<T>({
           limit,
         );
 
-        setItems((prev) => (append ? [...prev, ...list] : list));
+        let appendedCount = 0;
+
+        setItems((prev) => {
+          if (!append) return list;
+
+          const seen = new Set(
+            prev.map((item: any) => item?.id).filter((id) => id != null),
+          );
+          const uniqueNext = list.filter((item: any) => {
+            const id = item?.id;
+            if (id == null) return true;
+            if (seen.has(id)) return false;
+            seen.add(id);
+            return true;
+          });
+          return [...prev, ...uniqueNext];
+        });
         setPage(targetPage);
         setHasMore(nextHasMore);
       } catch {
@@ -125,13 +147,20 @@ export function useInfiniteScroll<T>({
   }, [reset]);
 
   const loadMore = useCallback(() => {
-    if (!enabled || loading || loadingMore || !hasMore || isFetchingRef.current) {
+    if (
+      !enabled ||
+      loading ||
+      loadingMore ||
+      !hasMore ||
+      isFetchingRef.current
+    ) {
       return;
     }
     load(page + 1, true, requestIdRef.current);
   }, [enabled, loading, loadingMore, hasMore, page, load]);
 
   useEffect(() => {
+    if (!autoLoad) return;
     const node = sentinelRef.current;
     if (!node || !enabled || loading || !hasMore) return;
 
@@ -150,7 +179,7 @@ export function useInfiniteScroll<T>({
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [enabled, loading, hasMore, loadMore]);
+  }, [autoLoad, enabled, loading, hasMore, loadMore]);
 
   return {
     items,

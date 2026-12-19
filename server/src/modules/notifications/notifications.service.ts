@@ -1,7 +1,10 @@
-import { AppDataSource } from '../../config/data-source.js';
-import { Notification, type NotificationType } from '../../entities/Notification.js';
-import { Group } from '../../entities/Group.js';
-import { getIO } from '../../socket.js';
+import { AppDataSource } from "../../config/data-source.js";
+import {
+  Notification,
+  type NotificationType,
+} from "../../entities/Notification.js";
+import { Group } from "../../entities/Group.js";
+import { getIO } from "../../socket.js";
 
 export interface NotificationGroupPayload {
   id: string;
@@ -34,7 +37,9 @@ export class NotificationsService {
     const groupIds = Array.from(
       new Set(
         items
-          .filter((n) => n.type === 'NEW_GROUP_POST' || n.link.startsWith('/groups/'))
+          .filter(
+            (n) => n.type === "NEW_GROUP_POST" || n.link.startsWith("/groups/"),
+          )
           .map((n) => this.extractGroupIdFromLink(n.link))
           .filter((id): id is string => Boolean(id)),
       ),
@@ -44,8 +49,8 @@ export class NotificationsService {
 
     if (groupIds.length > 0) {
       const groups = await this.groupRepo
-        .createQueryBuilder('group')
-        .where('group.id IN (:...groupIds)', { groupIds })
+        .createQueryBuilder("group")
+        .where("group.id IN (:...groupIds)", { groupIds })
         .getMany();
 
       for (const g of groups) {
@@ -109,25 +114,31 @@ export class NotificationsService {
         group: explicitGroup !== undefined ? explicitGroup : enriched.group,
       };
 
-      getIO().to(`user:${params.recipientId}`).emit('notification:new', payload);
+      getIO()
+        .to(`user:${params.recipientId}`)
+        .emit("notification:new", payload);
       return payload;
     }
 
     return null;
   }
 
-  async getUserNotifications(userId: string) {
-    const items = await this.notifRepo.find({
-      where: { recipientId: userId },
-      relations: { actor: true },
-      order: { createdAt: 'DESC' },
-      take: 50,
-    });
+  async getUserNotifications(userId: string, page = 1, limit = 15) {
+    const skip = (page - 1) * limit;
 
-    const unreadCount = await this.notifRepo.countBy({
-      recipientId: userId,
-      isRead: false,
-    });
+    const [[items, total], unreadCount] = await Promise.all([
+      this.notifRepo.findAndCount({
+        where: { recipientId: userId },
+        relations: { actor: true },
+        order: { createdAt: "DESC", id: "ASC" },
+        skip,
+        take: limit,
+      }),
+      this.notifRepo.countBy({
+        recipientId: userId,
+        isRead: false,
+      }),
+    ]);
 
     const mapped = items.map((n) => ({
       id: n.id,
@@ -145,10 +156,18 @@ export class NotificationsService {
     }));
 
     const enrichedItems = await this.attachGroups(mapped);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
 
     return {
       unreadCount,
       items: enrichedItems,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasMore: page < totalPages,
+      },
     };
   }
 

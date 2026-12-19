@@ -9,3 +9,5 @@ commentsRouter.use(requireAuth);
 commentsRouter.get("/", CommentsController.listByPost);
 commentsRouter.post("/", CommentsController.create);
 commentsRouter.delete("/:commentId", CommentsController.remove);
+commentsRouter.post("/:commentId/like", CommentsController.like);
+commentsRouter.delete("/:commentId/like", CommentsController.unlike);

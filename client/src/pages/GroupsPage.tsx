@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Plus, Crown, ArrowUpRight } from 'lucide-react';
+import { Users, Plus, Crown, ArrowUpRight, Loader2 } from 'lucide-react';
 import { api } from '../api/client';
+import { useInfiniteScroll, type PaginatedResponse } from '../hooks/useInfiniteScroll';
 
 interface GroupItem {
   id: string;
@@ -18,27 +19,55 @@ interface GroupItem {
   } | null;
 }
 
+const PAGE_LIMIT = 10;
+
 export function GroupsPage() {
-  const [groups, setGroups] = useState<GroupItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const loadGroups = async () => {
-    try {
-      const { data } = await api.get('/groups');
-      setGroups(data);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const fetchGroupsPage = useCallback(async (pageNum: number) => {
+    const { data } = await api.get<PaginatedResponse<GroupItem> | GroupItem[]>(
+      `/groups?page=${pageNum}&limit=${PAGE_LIMIT}`,
+    );
 
-  useEffect(() => {
-    loadGroups();
+    if (Array.isArray(data)) {
+      if (pageNum === 1) setTotal(data.length);
+      return data;
+    }
+
+    const items = Array.isArray(data?.items)
+      ? data.items
+      : Array.isArray(data?.data)
+        ? data.data
+        : [];
+
+    if (typeof data?.meta?.total === 'number') {
+      setTotal(data.meta.total);
+    } else if (pageNum === 1) {
+      setTotal(items.length);
+    }
+
+    return data;
   }, []);
+
+  const {
+    items: groups,
+    setItems: setGroups,
+    hasMore,
+    loading,
+    loadingMore,
+    reset,
+    loadMore,
+  } = useInfiniteScroll<GroupItem>({
+    fetchPage: fetchGroupsPage,
+    limit: PAGE_LIMIT,
+    autoLoad: false,
+  });
 
   const handleCreateGroup = async (e: FormEvent) => {
     e.preventDefault();
@@ -50,7 +79,7 @@ export function GroupsPage() {
       setName('');
       setDescription('');
       setCreatingOpen(false);
-      await loadGroups();
+      reset();
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to create group');
     } finally {
@@ -58,14 +87,27 @@ export function GroupsPage() {
     }
   };
 
-  const handleToggleMembership = async (group: GroupItem) => {
+   const handleToggleMembership = async (group: GroupItem) => {
     if (group.isMember) {
       await api.delete(`/groups/${group.id}/leave`);
     } else {
       await api.post(`/groups/${group.id}/join`);
     }
-    await loadGroups();
+
+    const nextIsMember = !group.isMember;
+    setGroups((prev) =>
+      prev.map((item) =>
+        item.id === group.id
+          ? {
+              ...item,
+              isMember: nextIsMember,
+              membersCount: item.membersCount + (nextIsMember ? 1 : -1),
+            }
+          : item,
+      ),
+    );
   };
+
 
   return (
     <div className="min-h-screen text-slate-100">
@@ -73,7 +115,9 @@ export function GroupsPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-white">Groups</h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Communities where only the creator publishes posts
+            {loading
+              ? 'Loading groups...'
+              : `${total} ${total === 1 ? 'group' : 'groups'} · Communities where only the creator publishes posts`}
           </p>
         </div>
 
@@ -207,6 +251,18 @@ export function GroupsPage() {
             </div>
           ))}
         </div>
+      )}
+
+      {hasMore && (
+        <button
+          type="button"
+          disabled={loadingMore}
+          onClick={loadMore}
+          className="w-full py-4 text-sky-400 hover:bg-[#07151a]/60 disabled:opacity-50 transition text-sm font-medium cursor-pointer inline-flex items-center justify-center gap-2"
+        >
+          {loadingMore && <Loader2 size={15} className="animate-spin" />}
+          <span>{loadingMore ? 'Loading...' : 'Load more'}</span>
+        </button>
       )}
     </div>
   );

@@ -21,8 +21,15 @@ export class UsersService {
   private viewRepo = AppDataSource.getRepository(PostView);
   private postsService = new PostsService();
 
-  async searchUsers(query?: string) {
-    const qb = this.userRepo.createQueryBuilder("user").take(20);
+  async searchUsers(query?: string, page = 1, limit = 10) {
+    const skip = (page - 1) * limit;
+
+    const qb = this.userRepo
+      .createQueryBuilder("user")
+      .orderBy("user.createdAt", "DESC")
+      .addOrderBy("user.id", "ASC")
+      .skip(skip)
+      .take(limit);
 
     if (query && query.trim()) {
       qb.where("user.username ILIKE :q OR user.displayName ILIKE :q", {
@@ -30,14 +37,25 @@ export class UsersService {
       });
     }
 
-    const users = await qb.getMany();
-    return users.map((u) => ({
-      id: u.id,
-      username: u.username,
-      displayName: u.displayName,
-      bio: u.bio ?? null,
-      avatarUrl: u.avatarUrl ?? null,
-    }));
+    const [users, total] = await qb.getManyAndCount();
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    return {
+      items: users.map((u) => ({
+        id: u.id,
+        username: u.username,
+        displayName: u.displayName,
+        bio: u.bio ?? null,
+        avatarUrl: u.avatarUrl ?? null,
+      })),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasMore: page < totalPages,
+      },
+    };
   }
 
   async getProfileByUsername(username: string, currentUserId: string) {

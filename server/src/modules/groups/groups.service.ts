@@ -80,16 +80,61 @@ export class GroupsService {
     };
   }
 
-  async listGroups(userId?: string) {
-    const groups = await this.groupRepo.find({
-      relations: {
-        owner: true,
-        members: true,
-      },
-      order: { createdAt: "DESC" },
-    });
+ async listGroups(userId?: string, page = 1, limit = 10, search?: string) {
+    const skip = (page - 1) * limit;
+    const normalizedSearch = search?.trim().toLowerCase() ?? "";
 
-    return groups.map((g) => ({
+    const qb = this.groupRepo
+      .createQueryBuilder("group")
+      .leftJoinAndSelect("group.owner", "owner")
+      .orderBy("group.createdAt", "DESC")
+      .addOrderBy("group.id", "DESC");
+
+    if (normalizedSearch) {
+      const pattern = `%${normalizedSearch}%`;
+      qb.andWhere(
+        `(
+          LOWER(group.name) LIKE :pattern
+          OR LOWER(group.slug) LIKE :pattern
+          OR LOWER(COALESCE(group.description, '')) LIKE :pattern
+          OR LOWER(COALESCE(owner.username, '')) LIKE :pattern
+          OR LOWER(COALESCE(owner.displayName, '')) LIKE :pattern
+        )`,
+        { pattern },
+      );
+    }
+
+    const total = await qb.getCount();
+    const groups = await qb.skip(skip).take(limit).getMany();
+
+    const groupIds = groups.map((g) => g.id);
+    const membersCountMap = new Map<string, number>();
+    const userMemberSet = new Set<string>();
+
+    if (groupIds.length > 0) {
+      const rawCounts = await this.memberRepo
+        .createQueryBuilder("member")
+        .select("member.groupId", "groupId")
+        .addSelect("COUNT(*)", "count")
+        .where("member.groupId IN (:...groupIds)", { groupIds })
+        .groupBy("member.groupId")
+        .getRawMany<{ groupId: string; count: string }>();
+
+      for (const row of rawCounts) {
+        membersCountMap.set(row.groupId, Number(row.count) || 0);
+      }
+
+      if (userId) {
+        const userMemberships = await this.memberRepo.find({
+          where: { userId, groupId: In(groupIds) },
+        });
+        for (const m of userMemberships) {
+          userMemberSet.add(m.groupId);
+        }
+      }
+    }
+
+    const items = groups.map((g) => ({
       id: g.id,
       name: g.name,
       slug: g.slug,
@@ -105,11 +150,24 @@ export class GroupsService {
             avatarUrl: g.owner.avatarUrl,
           }
         : null,
-      membersCount: g.members?.length ?? 0,
-      isMember: Boolean(userId && g.members?.some((m) => m.userId === userId)),
+      membersCount: membersCountMap.get(g.id) ?? 0,
+      isMember: userMemberSet.has(g.id),
       isOwner: Boolean(userId && g.ownerId === userId),
       createdAt: g.createdAt,
     }));
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    return {
+      items,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasMore: page < totalPages,
+      },
+    };
   }
 
   async createGroup(userId: string, dto: CreateGroupDto) {
@@ -153,7 +211,9 @@ export class GroupsService {
     }
 
     if (group.ownerId !== userId) {
-      throw ApiError.forbidden("Only the group creator can edit group settings");
+      throw ApiError.forbidden(
+        "Only the group creator can edit group settings",
+      );
     }
 
     if (dto.name !== undefined) {
@@ -283,7 +343,9 @@ export class GroupsService {
         avatarUrl: m.user.avatarUrl,
         role: m.role,
       })),
-      isMember: Boolean(userId && group.members.some((m) => m.userId === userId)),
+      isMember: Boolean(
+        userId && group.members.some((m) => m.userId === userId),
+      ),
       isOwner: Boolean(userId && group.ownerId === userId),
       posts: formattedPosts,
     };
@@ -300,7 +362,11 @@ export class GroupsService {
     });
 
     if (existing) {
-      return { alreadyMember: true, message: "Already a member", isMember: true };
+      return {
+        alreadyMember: true,
+        message: "Already a member",
+        isMember: true,
+      };
     }
 
     const member = this.memberRepo.create({
@@ -327,14 +393,20 @@ export class GroupsService {
     return { message: "Left group", isMember: false };
   }
 
-  async createGroupPost(groupId: string, userId: string, dto: CreateGroupPostDto) {
+  async createGroupPost(
+    groupId: string,
+    userId: string,
+    dto: CreateGroupPostDto,
+  ) {
     const group = await this.groupRepo.findOne({ where: { id: groupId } });
     if (!group) {
       throw ApiError.notFound("Group not found");
     }
 
     if (group.ownerId !== userId) {
-      throw ApiError.forbidden("Only the group creator can publish posts in this group");
+      throw ApiError.forbidden(
+        "Only the group creator can publish posts in this group",
+      );
     }
 
     const post = this.postRepo.create({

@@ -1,13 +1,24 @@
 import type { Response, NextFunction } from 'express';
+import { z } from 'zod';
 import type { AuthRequest } from '../../middlewares/auth.middleware.js';
 import { NotificationsService } from './notifications.service.js';
 
 const notificationsService = new NotificationsService();
 
+const listNotificationsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(15),
+});
+
 export class NotificationsController {
-  static async list(req: AuthRequest, res: Response, next: NextFunction) {
+    static async list(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      const data = await notificationsService.getUserNotifications(req.userId!);
+      const { page, limit } = listNotificationsQuerySchema.parse(req.query);
+      const data = await notificationsService.getUserNotifications(
+        req.userId!,
+        page,
+        limit,
+      );
       res.json(data);
     } catch (error) {
       next(error);

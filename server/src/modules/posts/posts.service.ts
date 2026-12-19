@@ -313,7 +313,7 @@ export class PostsService {
     };
   }
 
-async getFeed(userId: string, page: number, limit: number) {
+  async getFeed(userId: string, page: number, limit: number) {
     const follows = await this.followRepo.find({
       where: { followerId: userId },
     });
@@ -514,6 +514,7 @@ async getFeed(userId: string, page: number, limit: number) {
       },
     };
   }
+
   async repostPost(postId: string, userId: string) {
     const post = await this.postRepo.findOneBy({ id: postId });
     if (!post) throw ApiError.notFound("Post not found");
