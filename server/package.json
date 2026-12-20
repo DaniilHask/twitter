@@ -9,7 +9,9 @@
     "typeorm": "tsx ./node_modules/typeorm/cli.js -d src/config/data-source.ts",
     "migration:generate": "npm run typeorm -- migration:generate",
     "migration:run": "npm run typeorm -- migration:run",
-    "seed": "tsx src/seeds/seed.ts"
+    "seed": "tsx src/seeds/seed.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "keywords": [],
   "author": "",
@@ -29,8 +31,10 @@
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "socket.io": "^4.8.4",
+    "supertest": "^7.3.2",
     "swagger-ui-express": "^5.0.1",
     "typeorm": "^1.1.4",
+    "vitest": "^4.1.12",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -44,6 +48,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/passport": "^1.0.17",
     "@types/passport-google-oauth20": "^2.0.17",
+    "@types/supertest": "^7.2.1",
     "@types/swagger-ui-express": "^4.1.8",
     "nodemon": "^3.1.14",
     "tsx": "^4.23.15",

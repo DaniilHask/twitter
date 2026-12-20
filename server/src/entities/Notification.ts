@@ -8,7 +8,7 @@ import {
 } from 'typeorm';
 import { User } from './User.js';
 
-export type NotificationType = 'NEW_POST' | 'NEW_MESSAGE' | "NEW_GROUP_POST";
+export type NotificationType = 'NEW_POST' | 'NEW_MESSAGE' | "NEW_GROUP_POST" | "COMMENT";
 
 @Entity('notifications')
 export class Notification {

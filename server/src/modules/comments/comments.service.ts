@@ -5,11 +5,13 @@ import { CommentLike } from "../../entities/CommentLike.js";
 import { Post } from "../../entities/Post.js";
 import { ApiError } from "../../utils/ApiError.js";
 import type { CreateCommentDto } from "./comments.schema.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 
 export class CommentsService {
   private commentRepo = AppDataSource.getRepository(Comment);
   private commentLikeRepo = AppDataSource.getRepository(CommentLike);
   private postRepo = AppDataSource.getRepository(Post);
+  private notificationsService = new NotificationsService();
 
   async getPostComments(postId: string, currentUserId?: string) {
     const post = await this.postRepo.findOneBy({ id: postId });
@@ -90,11 +92,7 @@ export class CommentsService {
     };
   }
 
-  async createComment(
-    postId: string,
-    authorId: string,
-    dto: CreateCommentDto,
-  ) {
+  async createComment(postId: string, authorId: string, dto: CreateCommentDto) {
     const trimmed = dto.content.trim();
     if (!trimmed) {
       throw ApiError.badRequest("Comment content is required");
@@ -127,6 +125,16 @@ export class CommentsService {
       where: { id: saved.id },
       relations: { author: true },
     });
+    if (post.authorId !== authorId) {
+      await this.notificationsService.createAndEmit({
+        recipientId: post.authorId,
+        actorId: authorId,
+        type: "COMMENT",
+        message: "commented on your post",
+        link: `/posts/${postId}`,
+      });
+    }
+
 
     return {
       id: full!.id,
@@ -152,7 +160,10 @@ export class CommentsService {
       throw ApiError.notFound("Comment not found");
     }
 
-    const existing = await this.commentLikeRepo.findOneBy({ commentId, userId });
+    const existing = await this.commentLikeRepo.findOneBy({
+      commentId,
+      userId,
+    });
     if (!existing) {
       await this.commentLikeRepo.save(
         this.commentLikeRepo.create({ commentId, userId }),
