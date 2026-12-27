@@ -218,7 +218,7 @@ export function LoginPage() {
           style={{ animationDelay: "500ms" }}
           className="kova-enter relative flex items-center justify-between text-xs text-slate-500 border-t border-teal-900/30 pt-5"
         >
-          <span>𝕏 Clone • KoVa Edition</span>
+          <span>KoVa Edition</span>
           <span>Calm &amp; Focused Interface</span>
         </div>
       </aside>

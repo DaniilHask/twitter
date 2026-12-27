@@ -270,14 +270,14 @@ export function ExplorePage() {
           />
         </div>
 
-        <div className="flex flex-col sm:grid sm:grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <div className="flex flex-col sm:grid sm:grid-cols-[1fr_auto_1fr] items-stretch sm:items-center gap-2.5 sm:gap-3">
           <div className="hidden sm:block" />
 
-          <div className="flex justify-center gap-2 p-1 rounded-2xl bg-[#07151a]/90 border border-teal-900/40 w-full sm:w-auto sm:min-w-[340px]">
+          <div className="grid grid-cols-3 sm:flex justify-center gap-1.5 sm:gap-2 p-1 rounded-2xl bg-[#07151a]/90 border border-teal-900/40 w-full sm:w-auto sm:min-w-[340px]">
             <button
               type="button"
               onClick={() => setTab("posts")}
-              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
                 tab === "posts"
                   ? "bg-gradient-to-r from-teal-500/20 to-cyan-500/20 text-teal-200 border border-teal-400/40 shadow-[0_0_16px_-6px_rgba(45,212,191,0.5)]"
                   : "text-slate-400 border border-transparent hover:text-slate-200 hover:bg-[#0b1f26]"
@@ -293,7 +293,7 @@ export function ExplorePage() {
             <button
               type="button"
               onClick={() => setTab("users")}
-              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
                 tab === "users"
                   ? "bg-gradient-to-r from-teal-500/20 to-cyan-500/20 text-teal-200 border border-teal-400/40 shadow-[0_0_16px_-6px_rgba(45,212,191,0.5)]"
                   : "text-slate-400 border border-transparent hover:text-slate-200 hover:bg-[#0b1f26]"
@@ -309,7 +309,7 @@ export function ExplorePage() {
             <button
               type="button"
               onClick={() => setTab("groups")}
-              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
                 tab === "groups"
                   ? "bg-gradient-to-r from-teal-500/20 to-cyan-500/20 text-teal-200 border border-teal-400/40 shadow-[0_0_16px_-6px_rgba(45,212,191,0.5)]"
                   : "text-slate-400 border border-transparent hover:text-slate-200 hover:bg-[#0b1f26]"
@@ -325,24 +325,26 @@ export function ExplorePage() {
             </button>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto">
-            {tab === "groups" && !loadingGroups && (
-              <span className="text-xs font-medium text-teal-300/80 px-2.5 py-1 rounded-lg bg-teal-500/10 border border-teal-500/20 shrink-0">
-                {groupsTotal} {groupsTotal === 1 ? "group" : "groups"}
-              </span>
-            )}
+          {tab === "groups" && (
+            <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto">
+              {!loadingGroups ? (
+                <span className="text-xs font-medium text-teal-300/80 px-2.5 py-1.5 rounded-lg bg-teal-500/10 border border-teal-500/20 shrink-0">
+                  {groupsTotal} {groupsTotal === 1 ? "group" : "groups"}
+                </span>
+              ) : (
+                <span className="sm:hidden" />
+              )}
 
-            {tab === "groups" && (
               <button
                 type="button"
                 onClick={() => setCreatingGroupOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 font-semibold text-xs transition cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 font-semibold text-xs transition cursor-pointer shrink-0"
               >
                 <Plus size={14} />
                 <span>{creatingGroupOpen ? "Close" : "New Group"}</span>
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
