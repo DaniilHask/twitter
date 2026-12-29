@@ -36,10 +36,14 @@ export function LoginPage() {
           displayName,
           password,
         });
-        login(data.token, data.user);
+        if (data.token && data.user?.emailVerified) {
+          login(data.token, data.user);
+          navigate("/");
+          return;
+        }
         setInfo(
           data.message ||
-            "Registration successful! We've sent you an email confirmation (in dev mode, the link is also displayed in the server console).",
+            "Registration successful! Please check your email to verify your account (in dev mode, the link is printed in the server console).",
         );
       } else {
         const { data } = await api.post("/auth/forgot-password", { email });
@@ -290,15 +294,6 @@ export function LoginPage() {
             ) : info ? (
               <div className="w-full space-y-2 rounded-lg border-l-4 border-teal-400 bg-teal-950/50 p-3.5 text-sm text-teal-100">
                 <div>{info}</div>
-                {mode === "register" && (
-                  <button
-                    type="button"
-                    onClick={() => navigate("/")}
-                    className="inline-block text-xs font-semibold text-teal-300 underline underline-offset-4 transition-colors hover:text-white"
-                  >
-                    Go to feed →
-                  </button>
-                )}
               </div>
             ) : null}
           </div>
@@ -478,7 +473,6 @@ export function LoginPage() {
               </a>
             </div>
           )}
-
         </div>
       </main>
     </div>

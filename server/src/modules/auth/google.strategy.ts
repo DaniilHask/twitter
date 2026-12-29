@@ -34,32 +34,46 @@ export function initGooglePassport() {
         try {
           const emailObj = profile.emails?.[0];
           const email = emailObj?.value?.toLowerCase();
+          const emailVerifiedByGoogle = emailObj?.verified !== false;
 
-          if (!email) {
-            return done(null, false, { message: 'Google did not provide an email' });
+          if (!email || !emailVerifiedByGoogle) {
+            return done(null, false, { message: 'Google did not provide a verified email' });
           }
 
           let user = await userRepo.findOneBy({ googleId: profile.id });
-          if (!user) {
-            user = await userRepo.findOneBy({ email });
-          }
 
           if (!user) {
-            user = userRepo.create({
-              email,
-              googleId: profile.id,
-              username: await makeUniqueUsername(email.split('@')[0] || 'user'),
-              displayName: profile.displayName || 'Google User',
-              avatarUrl: profile.photos?.[0]?.value,
-              emailVerified: true,
-            });
-            await userRepo.save(user);
-          } else if (!user.googleId) {
-            user.googleId = profile.id;
-            if (!user.emailVerified) {
-              user.passwordHash = undefined;
+            const existingByEmail = await userRepo.findOneBy({ email });
+
+            if (existingByEmail) {
+              if (!existingByEmail.emailVerified) {
+                return done(null, false, {
+                  message:
+                    'An unverified account with this email already exists. Verify your email or sign in with password.',
+                });
+              }
+
+              user = existingByEmail;
+              user.googleId = profile.id;
+              if (!user.avatarUrl && profile.photos?.[0]?.value) {
+                user.avatarUrl = profile.photos[0].value;
+              }
+              await userRepo.save(user);
+            } else {
+              user = userRepo.create({
+                email,
+                googleId: profile.id,
+                username: await makeUniqueUsername(email.split('@')[0] || 'user'),
+                displayName: profile.displayName || 'Google User',
+                avatarUrl: profile.photos?.[0]?.value,
+                emailVerified: true,
+              });
+              await userRepo.save(user);
             }
-            user.emailVerified = true;
+          } else {
+            if (!user.emailVerified) {
+              user.emailVerified = true;
+            }
             if (!user.avatarUrl && profile.photos?.[0]?.value) {
               user.avatarUrl = profile.photos[0].value;
             }

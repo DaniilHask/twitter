@@ -144,7 +144,7 @@ vi.mock("../../../middlewares/auth.middleware.js", () => {
   const passAuth = (
     req: {
       userId?: string;
-      user?: { id: string };
+      user?: { id: string; emailVerified?: boolean };
       header: (name: string) => string | undefined;
     },
     _res: unknown,
@@ -152,13 +152,22 @@ vi.mock("../../../middlewares/auth.middleware.js", () => {
   ) => {
     const resolvedId = req.header("x-test-user-id") ?? U1;
     req.userId = resolvedId;
-    req.user = { id: resolvedId };
+    req.user = { id: resolvedId, emailVerified: true };
+    next();
+  };
+
+  const requireVerifiedEmail = (
+    _req: unknown,
+    _res: unknown,
+    next: () => void,
+  ) => {
     next();
   };
 
   return {
     requireAuth: passAuth,
     authMiddleware: passAuth,
+    requireVerifiedEmail,
   };
 });
 

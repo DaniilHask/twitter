@@ -34,6 +34,16 @@ describe("groups.schema", () => {
     it("rejects empty name", () => {
       expect(() => createGroupSchema.parse({ name: "   " })).toThrow();
     });
+
+    it("rejects group name longer than 80 characters", () => {
+      expect(() => createGroupSchema.parse({ name: "a".repeat(81) })).toThrow();
+    });
+
+    it("rejects group post longer than 280 characters", () => {
+      expect(() =>
+        createGroupPostSchema.parse({ content: "a".repeat(281) }),
+      ).toThrow();
+    });
   });
 
   describe("updateGroupSchema", () => {
@@ -50,6 +60,16 @@ describe("groups.schema", () => {
       expect(
         createGroupPostSchema.parse({ content: "  Hello group  " }).content,
       ).toBe("Hello group");
+    });
+
+    it("rejects group name longer than 80 characters", () => {
+      expect(() => createGroupSchema.parse({ name: "a".repeat(81) })).toThrow();
+    });
+
+    it("rejects group post longer than 280 characters", () => {
+      expect(() =>
+        createGroupPostSchema.parse({ content: "a".repeat(281) }),
+      ).toThrow();
     });
   });
 });

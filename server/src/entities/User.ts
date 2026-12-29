@@ -28,6 +28,15 @@ export class User {
   @Column({ type: "varchar", nullable: true, select: false })
   passwordHash?: string;
 
+  @Column({ type: "int", default: 0 })
+  tokenVersion!: number;
+
+  @Column({ type: "varchar", nullable: true, select: false })
+  passwordResetTokenHash?: string | null;
+
+  @Column({ type: "timestamp", nullable: true, select: false })
+  passwordResetExpiresAt?: Date | null;
+
   @Column({ type: "varchar", nullable: true, unique: true })
   googleId?: string;
 

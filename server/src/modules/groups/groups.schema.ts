@@ -1,21 +1,34 @@
 import { z } from "zod";
 
 export const createGroupSchema = z.object({
-  name: z.string().trim().min(1, "Group name is required").max(100),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Group name is required")
+    .max(80, "The maximum group name length is 80 characters."),
   description: z.string().trim().max(500).nullable().optional(),
   avatarUrl: z.string().trim().nullable().optional(),
   bannerUrl: z.string().trim().nullable().optional(),
 });
 
 export const updateGroupSchema = z.object({
-  name: z.string().trim().min(1, "Group name cannot be empty").max(100).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Group name cannot be empty")
+    .max(80, "The maximum group name length is 80 characters.")
+    .optional(),
   description: z.string().trim().max(500).nullable().optional(),
   avatarUrl: z.string().trim().nullable().optional(),
   bannerUrl: z.string().trim().nullable().optional(),
 });
 
 export const createGroupPostSchema = z.object({
-  content: z.string().trim().min(1, "Post content is required").max(2000),
+  content: z
+    .string()
+    .trim()
+    .min(1, "Post content is required")
+    .max(280, "The maximum post length is 280 characters."),
   imageUrl: z.string().trim().nullable().optional(),
 });
 

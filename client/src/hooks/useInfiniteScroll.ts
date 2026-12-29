@@ -94,8 +94,6 @@ export function useInfiniteScroll<T>({
           limit,
         );
 
-        let appendedCount = 0;
-
         setItems((prev) => {
           if (!append) return list;
 

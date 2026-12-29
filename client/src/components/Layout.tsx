@@ -13,7 +13,6 @@ import {
   Search,
   LogOut,
   Bell,
-  Users,
   Hash,
   SquarePen,
 } from "lucide-react";
@@ -65,25 +64,6 @@ export function Layout() {
         }
       })
       .catch(() => {});
-
-    const extractTags = (raw: unknown): TrendingHashtag[] => {
-      if (!Array.isArray(raw)) return [];
-      return raw
-        .map((item: any) => {
-          if (typeof item === "string") {
-            const clean = item.replace(/^#/, "").trim();
-            return clean ? { tag: clean, count: 1 } : null;
-          }
-          const tag = String(item?.tag ?? item?.name ?? item?.hashtag ?? "")
-            .replace(/^#/, "")
-            .trim();
-          const count = Number(item?.count ?? item?.postsCount ?? 0);
-          return tag
-            ? { tag, count: Number.isFinite(count) ? count : 0 }
-            : null;
-        })
-        .filter((x): x is TrendingHashtag => Boolean(x));
-    };
 
     const loadTrending = async () => {
       try {

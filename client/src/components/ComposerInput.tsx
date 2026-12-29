@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Hash, ImagePlus, Loader2, Smile } from "lucide-react";
+import {ImagePlus, Loader2, Smile } from "lucide-react";
 import { api } from "../api/client";
 
 interface MentionUser {

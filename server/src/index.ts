@@ -4,11 +4,11 @@ import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import session from 'express-session';
 import passport from 'passport';
 import swaggerUi from 'swagger-ui-express';
 import { AppDataSource } from './config/data-source.js';
+import { getJwtSecret, getSessionSecret } from './modules/auth/auth.service.js';
 import { swaggerDocument } from './config/swagger.js';
 import { initSocket } from './socket.js';
 import { initGooglePassport } from './modules/auth/google.strategy.js';
@@ -19,28 +19,47 @@ import { messagesRouter } from './modules/messages/messages.router.js';
 import { uploadRouter } from './modules/upload/upload.router.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 import { notificationsRouter } from './modules/notifications/notifications.router.js';
-import { groupsRouter } from "./modules/groups/groups.router.js";
+import { groupsRouter } from './modules/groups/groups.router.js';
 import { ApiError } from './utils/ApiError.js';
 
-dotenv.config();
+const jwtSecret = getJwtSecret();
+const sessionSecret = getSessionSecret();
+const isProduction = process.env.NODE_ENV === 'production';
 
 const app = express();
 const httpServer = http.createServer(app);
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
-initSocket(httpServer);
+initSocket(httpServer, jwtSecret);
 
-app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL,
+    credentials: true,
+  }),
+);
 app.use(express.json());
-app.use('/uploads', express.static(path.resolve('uploads')));
+app.use(
+  '/uploads',
+  express.static(path.resolve('uploads'), {
+    setHeaders(res) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  }),
+);
 
 app.set('trust proxy', 1);
 app.use(
   session({
-    secret: process.env.SESSION_SECRET || 'fallback_session_secret',
+    secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: 'lax', maxAge: 10 * 60 * 1000 },
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isProduction,
+      maxAge: 10 * 60 * 1000,
+    },
   }),
 );
 app.use(passport.initialize());
@@ -58,7 +77,7 @@ app.use('/api/users', usersRouter);
 app.use('/api/messages', messagesRouter);
 app.use('/api/upload', uploadRouter);
 app.use('/api/notifications', notificationsRouter);
-app.use("/api/groups", groupsRouter);
+app.use('/api/groups', groupsRouter);
 
 app.use((_req, _res, next) => {
   next(ApiError.notFound('Route not found'));

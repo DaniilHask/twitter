@@ -1,27 +1,41 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { ApiError } from "../../../utils/ApiError.js";
 
 const userRepoMock = {
   findOneBy: vi.fn(),
+  remove: vi.fn(async (e) => e),
   create: vi.fn((d) => ({ id: "user-1", ...d })),
   save: vi.fn(async (e) => e),
   createQueryBuilder: vi.fn(),
 };
 
+const txRepoMock = {
+  createQueryBuilder: vi.fn(),
+};
+
 const sendVerificationEmailMock = vi.fn();
 const sendPasswordResetEmailMock = vi.fn();
+const disconnectUserSocketsMock = vi.fn();
 
 vi.mock("../../../config/data-source.js", () => ({
   AppDataSource: {
     getRepository: vi.fn(() => userRepoMock),
+    transaction: vi.fn(async (cb: (manager: any) => Promise<any>) =>
+      cb({ getRepository: vi.fn(() => txRepoMock) }),
+    ),
   },
 }));
 
 vi.mock("../../../providers/mail.provider.js", () => ({
   sendVerificationEmail: (...args: any[]) => sendVerificationEmailMock(...args),
   sendPasswordResetEmail: (...args: any[]) => sendPasswordResetEmailMock(...args),
+}));
+
+vi.mock("../../../socket.js", () => ({
+  disconnectUserSockets: (...args: any[]) => disconnectUserSocketsMock(...args),
 }));
 
 import { AuthService } from "../auth.service.js";
@@ -35,13 +49,31 @@ function makeLoginQb(user: any) {
   return qb;
 }
 
+function makeResetQb(user: any, affected = 1) {
+  const selectQb: Record<string, any> = {};
+  const chainSelect = () => selectQb;
+  selectQb.setLock = vi.fn(chainSelect);
+  selectQb.addSelect = vi.fn(chainSelect);
+  selectQb.where = vi.fn(chainSelect);
+  selectQb.getOne = vi.fn().mockResolvedValue(user);
+
+  const updateQb: Record<string, any> = {};
+  const chainUpdate = () => updateQb;
+  updateQb.update = vi.fn(chainUpdate);
+  updateQb.set = vi.fn(chainUpdate);
+  updateQb.where = vi.fn(chainUpdate);
+  updateQb.execute = vi.fn().mockResolvedValue({ affected });
+
+  return { selectQb, updateQb };
+}
+
 describe("AuthService", () => {
   let service: AuthService;
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
-    process.env.JWT_SECRET = "test-secret";
+    process.env.JWT_SECRET = "test-secret-key-min-16-chars";
     sendVerificationEmailMock.mockResolvedValue(undefined);
     sendPasswordResetEmailMock.mockResolvedValue(undefined);
     service = new AuthService();
@@ -49,7 +81,10 @@ describe("AuthService", () => {
 
   describe("register", () => {
     it("rejects duplicate email with 400", async () => {
-      userRepoMock.findOneBy.mockResolvedValueOnce({ id: "existing" });
+      userRepoMock.findOneBy.mockResolvedValueOnce({
+        id: "existing",
+        emailVerified: true,
+      });
 
       await expect(
         service.register({
@@ -64,7 +99,7 @@ describe("AuthService", () => {
     it("rejects duplicate username with 400", async () => {
       userRepoMock.findOneBy
         .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({ id: "existing" });
+        .mockResolvedValueOnce({ id: "existing", emailVerified: true });
 
       await expect(
         service.register({
@@ -76,7 +111,7 @@ describe("AuthService", () => {
       ).rejects.toMatchObject({ statusCode: 400 });
     });
 
-    it("creates user, omits passwordHash, and still succeeds if email fails", async () => {
+    it("creates unverified user, omits passwordHash, and still succeeds if email fails", async () => {
       userRepoMock.findOneBy.mockResolvedValue(null);
       sendVerificationEmailMock.mockRejectedValueOnce(new Error("SMTP down"));
       const consoleErr = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -88,7 +123,9 @@ describe("AuthService", () => {
         password: "password123",
       });
 
-      expect(res.token).toEqual(expect.any(String));
+      expect(res.requiresEmailVerification).toBe(true);
+      expect(res.user.emailVerified).toBe(false);
+      expect((res as any).token).toBeUndefined();
       expect((res.user as any).passwordHash).toBeUndefined();
       expect(res.user.email).toBe("dan@test.dev");
       expect(consoleErr).toHaveBeenCalled();
@@ -109,6 +146,8 @@ describe("AuthService", () => {
           id: "u1",
           email: "u1@test.dev",
           username: "u1",
+          emailVerified: true,
+          tokenVersion: 0,
           passwordHash: hash,
         }),
       );
@@ -125,6 +164,8 @@ describe("AuthService", () => {
           id: "u1",
           email: "u1@test.dev",
           username: "u1",
+          emailVerified: true,
+          tokenVersion: 0,
           passwordHash: hash,
         }),
       );
@@ -137,8 +178,12 @@ describe("AuthService", () => {
 
       expect(res.token).toEqual(expect.any(String));
       expect((res.user as any).passwordHash).toBeUndefined();
-      const decoded = jwt.verify(res.token, "test-secret") as any;
+      const decoded = jwt.verify(
+        res.token,
+        "test-secret-key-min-16-chars",
+      ) as any;
       expect(decoded.sub).toBe("u1");
+      expect(decoded.tv).toBe(0);
     });
   });
 
@@ -154,15 +199,21 @@ describe("AuthService", () => {
 
   describe("verifyEmail", () => {
     it("rejects token with wrong purpose", async () => {
-      const token = jwt.sign({ sub: "u1", purpose: "reset" }, "test-secret");
+      const token = jwt.sign(
+        { sub: "u1", purpose: "reset" },
+        "test-secret-key-min-16-chars",
+      );
       await expect(service.verifyEmail(token)).rejects.toMatchObject({
         statusCode: 400,
       });
     });
 
     it("marks unverified email as verified", async () => {
-      const token = jwt.sign({ sub: "u1", purpose: "verify" }, "test-secret");
-      const user = { id: "u1", emailVerified: false };
+      const token = jwt.sign(
+        { sub: "u1", purpose: "verify" },
+        "test-secret-key-min-16-chars",
+      );
+      const user = { id: "u1", emailVerified: false, tokenVersion: 0 };
       userRepoMock.findOneBy.mockResolvedValueOnce(user);
 
       const res = await service.verifyEmail(token);
@@ -181,15 +232,31 @@ describe("AuthService", () => {
       expect(res.message).toContain("If the account exists");
     });
 
-    it("updates passwordHash on valid reset token", async () => {
-      const token = jwt.sign({ sub: "u1", purpose: "reset" }, "test-secret");
-      const user = { id: "u1", passwordHash: "old" };
-      userRepoMock.findOneBy.mockResolvedValueOnce(user);
+    it("updates password, revokes sessions, and disconnects sockets on valid reset token", async () => {
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto
+        .createHash("sha256")
+        .update(rawToken)
+        .digest("hex");
+      const { selectQb, updateQb } = makeResetQb({
+        id: "u1",
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      });
 
-      const res = await service.resetPassword(token, "newPassword123");
+      txRepoMock.createQueryBuilder
+        .mockReturnValueOnce(selectQb)
+        .mockReturnValueOnce(updateQb);
 
-      expect(user.passwordHash).not.toBe("old");
-      expect(await bcrypt.compare("newPassword123", user.passwordHash)).toBe(true);
+      const res = await service.resetPassword(rawToken, "newPassword123");
+
+      expect(updateQb.set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          passwordResetTokenHash: null,
+          passwordResetExpiresAt: null,
+        }),
+      );
+      expect(disconnectUserSocketsMock).toHaveBeenCalledWith("u1");
       expect(res.message).toBe("Password successfully updated");
     });
   });

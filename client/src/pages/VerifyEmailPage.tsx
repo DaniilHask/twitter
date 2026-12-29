@@ -8,11 +8,34 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 
 type Status = "loading" | "success" | "error";
 
+interface VerifyResponse {
+  verified?: boolean;
+  token?: string;
+  user?: unknown;
+  message?: string;
+}
+
+const verificationRequests = new Map<string, Promise<VerifyResponse>>();
+
+function verifyTokenOnce(token: string): Promise<VerifyResponse> {
+  const existing = verificationRequests.get(token);
+  if (existing) return existing;
+
+  const request = api
+    .post<VerifyResponse>("/auth/verify-email", { token })
+    .then((res) => res.data);
+
+  verificationRequests.set(token, request);
+  return request;
+}
+
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
+  const { login } = useAuth();
   const [status, setStatus] = useState<Status>("loading");
   const [message, setMessage] = useState(
     "Please wait while we check the confirmation link...",
@@ -27,19 +50,20 @@ export function VerifyEmailPage() {
       return;
     }
 
-    let cancelled = false;
+    let mounted = true;
 
-    api
-      .post("/auth/verify-email", { token })
-      .then((res) => {
-        if (cancelled) return;
+    verifyTokenOnce(token)
+      .then((data) => {
+        if (!mounted) return;
+        if (data?.token && data?.user) {
+          login(data.token, data.user as any);
+        }
         setStatus("success");
-        setMessage(
-          res.data?.message || "The email has been successfully verified.",
-        );
+        setMessage(data?.message || "The email has been successfully verified.");
       })
       .catch((err) => {
-        if (cancelled) return;
+        verificationRequests.delete(token);
+        if (!mounted) return;
         setStatus("error");
         setMessage(
           err?.response?.data?.message ||
@@ -48,9 +72,9 @@ export function VerifyEmailPage() {
       });
 
     return () => {
-      cancelled = true;
+      mounted = false;
     };
-  }, [searchParams]);
+  }, [searchParams, login]);
 
   return (
     <div className="relative min-h-screen flex items-center justify-center p-4 bg-[#040b0e] text-slate-100 selection:bg-teal-500/30 selection:text-teal-100 overflow-hidden">
@@ -92,7 +116,10 @@ export function VerifyEmailPage() {
         {status === "loading" && (
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <Loader2 size={22} className="text-teal-400 animate-spin shrink-0" />
+              <Loader2
+                size={22}
+                className="text-teal-400 animate-spin shrink-0"
+              />
               <h1 className="text-xl font-bold tracking-tight text-white">
                 Verifying Email
               </h1>
