@@ -314,7 +314,6 @@ async function seed() {
     const isGroupPost = i % 4 === 0;
     const group = isGroupPost ? pick(groups, i) : null;
 
-    // Распределение по времени: свежие посты вверху, старые — глубже в ленте
     const ageHours =
       i < 25
         ? rand() * 12
@@ -343,7 +342,6 @@ async function seed() {
 
   const posts = await saveInChunks(postRepo, postEntities);
 
-  // Неравномерная активность: первые ~15% постов получают повышенный интерес
   const likes: Like[] = [];
   const likeKeys = new Set<string>();
   for (let i = 0; i < posts.length; i++) {
