@@ -57,9 +57,11 @@ const repos = {
 const createAndEmitMock = vi.fn();
 const emitMock = vi.fn();
 const toMock = vi.fn(() => ({ emit: emitMock }));
+const queryMock = vi.fn();
 
 vi.mock("../../../config/data-source.js", () => ({
   AppDataSource: {
+    query: (...args: any[]) => queryMock(...args),
     getRepository: vi.fn((entity: { name: string }) => {
       if (entity.name === "Post") return repos.post;
       if (entity.name === "Follow") return repos.follow;
@@ -201,14 +203,17 @@ describe("PostsService", () => {
         avatarUrl: null,
       };
       const qb = makePostsQb({
-        getMany: [
-          { id: "p1", content: "Love #ts", createdAt: new Date(), author },
-          { id: "p2", content: "Love #tsx", createdAt: new Date(), author },
+        getManyAndCount: [
+          [{ id: "p1", content: "Love #ts", createdAt: new Date(), author }],
+          1,
         ],
       });
       repos.post.createQueryBuilder.mockReturnValueOnce(qb);
 
       const res = await service.getPostsByHashtag("#TS", "u1", 1, 10);
+      expect(qb.where).toHaveBeenCalledWith("post.content ~* :pattern", {
+        pattern: "#ts(?![a-zA-Z0-9_а-яА-ЯёЁіІїЇєЄґҐ])",
+      });
       expect(res.tag).toBe("ts");
       expect(res.items.map((i) => i.id)).toEqual(["p1"]);
       expect(res.meta.total).toBe(1);
@@ -224,30 +229,45 @@ describe("PostsService", () => {
         avatarUrl: null,
       };
       repos.follow.find.mockResolvedValueOnce([{ followingId: "u2" }]);
+
+      queryMock.mockResolvedValueOnce([{ total: "2" }]);
+
+      queryMock.mockResolvedValueOnce([
+        {
+          postId: "p2",
+          sortDate: new Date("2026-01-05"),
+          reposterId: "u2",
+        },
+        {
+          postId: "p1",
+          sortDate: new Date("2026-01-01"),
+          reposterId: null,
+        },
+      ]);
+
       repos.post.find.mockResolvedValueOnce([
         { id: "p1", content: "Old", createdAt: new Date("2026-01-01"), author },
-      ]);
-      repos.repost.find.mockResolvedValueOnce([
         {
-          createdAt: new Date("2026-01-05"),
-          user: {
-            id: "u2",
-            username: "alex",
-            displayName: "Alex",
-            avatarUrl: null,
-          },
-          post: {
-            id: "p2",
-            content: "Reposted",
-            createdAt: new Date("2026-01-02"),
-            author,
-          },
+          id: "p2",
+          content: "Reposted",
+          createdAt: new Date("2026-01-02"),
+          author,
+        },
+      ]);
+
+      repos.user.find.mockResolvedValueOnce([
+        {
+          id: "u2",
+          username: "alex",
+          displayName: "Alex",
+          avatarUrl: null,
         },
       ]);
 
       const feed = await service.getFeed("u1", 1, 10);
       expect(feed.items.map((p) => p.id)).toEqual(["p2", "p1"]);
       expect(feed.items[0].repostedBy?.username).toBe("alex");
+      expect(feed.items[1].repostedBy).toBeNull();
       expect(feed.meta.total).toBe(2);
     });
 

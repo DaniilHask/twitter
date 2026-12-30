@@ -1,12 +1,11 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
   type ReactNode,
 } from "react";
 import { io, type Socket } from "socket.io-client";
 import { api, API_URL } from "../api/client";
+import { AuthContext } from "./useAuth";
 
 export interface User {
   id: string;
@@ -19,23 +18,10 @@ export interface User {
   emailVerified: boolean;
 }
 
-interface AuthContextType {
-  user: User | null;
-  socket: Socket | null;
-  loading: boolean;
-  login: (token: string, userData: User) => void;
-  logout: () => Promise<void>;
-  refreshUser: () => Promise<void>;
-  unreadNotifications: number;
-  setUnreadNotifications: React.Dispatch<React.SetStateAction<number>>;
-}
-
-const AuthContext = createContext<AuthContextType | null>(null);
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem("token")));
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const connectSocket = (token: string) => {
@@ -66,13 +52,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const token = localStorage.getItem("token");
-    refreshUser();
-    let s: Socket | null = null;
-    if (token) {
-      s = connectSocket(token);
-    }
+    if (!token) return;
+
+    let ignore = false;
+    const s = io(API_URL, { auth: { token } });
+
+    Promise.all([
+      api.get<User>("/auth/me"),
+      api.get("/notifications"),
+    ])
+      .then(([userRes, notifRes]) => {
+        if (ignore) return;
+        setUser(userRes.data);
+        setUnreadNotifications(notifRes.data.unreadCount || 0);
+        setSocket(s);
+      })
+      .catch(() => {
+        if (ignore) return;
+        localStorage.removeItem("token");
+        setUser(null);
+        s.disconnect();
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+
     return () => {
-      s?.disconnect();
+      ignore = true;
+      s.disconnect();
     };
   }, []);
 
@@ -97,7 +104,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     try {
       await api.post("/auth/logout");
-    } catch {}
+    } catch {
+      //ignore
+    }
     localStorage.removeItem("token");
     socket?.disconnect();
     setSocket(null);
@@ -121,9 +130,3 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     </AuthContext.Provider>
   );
 }
-
-export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
-  return ctx;
-};

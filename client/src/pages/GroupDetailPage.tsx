@@ -1,10 +1,11 @@
 import {
   useEffect,
   useState,
+  useCallback,
   type FormEvent,
   type ChangeEvent,
-} from 'react';
-import { useParams } from 'react-router-dom';
+} from "react";
+import { useParams } from "react-router-dom";
 import {
   Crown,
   Users,
@@ -13,10 +14,11 @@ import {
   Camera,
   Image as ImageIcon,
   ShieldCheck,
-} from 'lucide-react';
-import { api } from '../api/client';
-import { PostCard, type PostItem } from '../components/PostCard';
-import { ComposerInput } from '../components/ComposerInput';
+} from "lucide-react";
+import { api } from "../api/client";
+import { PostCard, type PostItem } from "../components/PostCard";
+import { ComposerInput } from "../components/ComposerInput";
+import {getErrorMessage } from "../../../server/src/utils/getErrorMessage"
 
 type GroupPostItem = PostItem & {
   postedAsGroup?: boolean;
@@ -29,34 +31,55 @@ type GroupPostItem = PostItem & {
   } | null;
 };
 
+type GroupDetail = {
+  id: string;
+  name: string;
+  slug?: string;
+  description?: string | null;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
+  membersCount: number;
+  isMember?: boolean;
+  isOwner?: boolean;
+  owner?: {
+    id?: string;
+    username: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  } | null;
+  posts: GroupPostItem[];
+};
+
 export function GroupDetailPage() {
   const { id } = useParams();
-  const [group, setGroup] = useState<any>(null);
-  const [content, setContent] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  const [group, setGroup] = useState<GroupDetail | null>(null);
+  const [content, setContent] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [posting, setPosting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const [editing, setEditing] = useState(false);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState('');
-  const [bannerUrl, setBannerUrl] = useState('');
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [bannerUrl, setBannerUrl] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
 
-  const loadGroup = async () => {
+  const loadGroup = useCallback(async () => {
     if (!id) return;
-    const { data } = await api.get(`/groups/${id}`);
+    const { data } = await api.get<GroupDetail>(`/groups/${id}`);
     setGroup(data);
-    setName(data.name || '');
-    setDescription(data.description || '');
-    setAvatarUrl(data.avatarUrl || '');
-    setBannerUrl(data.bannerUrl || '');
-  };
+    setName(data.name || "");
+    setDescription(data.description || "");
+    setAvatarUrl(data.avatarUrl || "");
+    setBannerUrl(data.bannerUrl || "");
+  }, [id]);
 
   useEffect(() => {
-    loadGroup();
-  }, [id]);
+    void (async () => {
+      await loadGroup();
+    })();
+  }, [loadGroup]);
 
   const handleToggleMembership = async () => {
     if (!group) return;
@@ -73,16 +96,16 @@ export function GroupDetailPage() {
     setter: (url: string) => void,
   ) => {
     const file = e.target.files?.[0];
-    e.target.value = '';
+    e.target.value = "";
     if (!file) return;
-    setError('');
+    setError("");
     try {
       const fd = new FormData();
-      fd.append('image', file);
-      const { data } = await api.post('/upload', fd);
+      fd.append("image", file);
+      const { data } = await api.post("/upload", fd);
       setter(data.url);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to upload image');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to upload image'));
     }
   };
 
@@ -90,7 +113,7 @@ export function GroupDetailPage() {
     e.preventDefault();
     if (!group || !name.trim()) return;
     setSavingSettings(true);
-    setError('');
+    setError("");
     try {
       await api.patch(`/groups/${group.id}`, {
         name: name.trim(),
@@ -100,8 +123,8 @@ export function GroupDetailPage() {
       });
       setEditing(false);
       await loadGroup();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to update group');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to update group'));
     } finally {
       setSavingSettings(false);
     }
@@ -111,7 +134,7 @@ export function GroupDetailPage() {
     e.preventDefault();
     if (!group || (!content.trim() && !imageUrl) || posting) return;
     setPosting(true);
-    setError('');
+    setError("");
     try {
       const { data } = await api.post(`/groups/${group.id}/posts`, {
         content: content.trim(),
@@ -128,17 +151,15 @@ export function GroupDetailPage() {
           avatarUrl: group.avatarUrl,
         },
       };
-      setContent('');
-      setImageUrl('');
-      setGroup((prev: any) =>
-        prev ? { ...prev, posts: [normalizedPost, ...(prev.posts || [])] } : prev,
+      setContent("");
+      setImageUrl("");
+      setGroup((prev) =>
+        prev
+          ? { ...prev, posts: [normalizedPost, ...(prev.posts || [])] }
+          : prev,
       );
-    } catch (err: any) {
-      setError(
-        err?.response?.data?.errors?.[0]?.message ||
-          err?.response?.data?.message ||
-          'Failed to publish group post',
-      );
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to publish group post'));
     } finally {
       setPosting(false);
     }
@@ -196,7 +217,7 @@ export function GroupDetailPage() {
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#08171c] border border-teal-500/25 hover:border-teal-400/50 hover:bg-[#0b1f26] font-semibold text-sm text-teal-100 transition-colors cursor-pointer"
               >
                 <Settings size={15} className="text-teal-400" />
-                <span>{editing ? 'Close Settings' : 'Edit Group'}</span>
+                <span>{editing ? "Close Settings" : "Edit Group"}</span>
               </button>
             ) : (
               <button
@@ -204,11 +225,11 @@ export function GroupDetailPage() {
                 onClick={handleToggleMembership}
                 className={`px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${
                   group.isMember
-                    ? 'bg-[#08171c] border border-teal-500/25 text-slate-200 hover:border-rose-500/40 hover:text-rose-200'
-                    : 'bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950'
+                    ? "bg-[#08171c] border border-teal-500/25 text-slate-200 hover:border-rose-500/40 hover:text-rose-200"
+                    : "bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950"
                 }`}
               >
-                {group.isMember ? 'Leave Group' : 'Join Group'}
+                {group.isMember ? "Leave Group" : "Join Group"}
               </button>
             )}
           </div>
@@ -305,7 +326,7 @@ export function GroupDetailPage() {
               disabled={savingSettings}
               className="px-5 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 disabled:opacity-50 text-slate-950 font-semibold text-sm transition cursor-pointer"
             >
-              {savingSettings ? 'Saving...' : 'Save Group'}
+              {savingSettings ? "Saving..." : "Save Group"}
             </button>
           </div>
         </form>
@@ -322,7 +343,7 @@ export function GroupDetailPage() {
           submitLabel="Publish as Group"
           submittingLabel="Publishing..."
           submitting={posting}
-          error={!editing ? error : ''}
+          error={!editing ? error : ""}
           onError={setError}
           className="border-b border-teal-900/35 p-4 sm:px-6 bg-[#07151a]/60"
           headerSlot={
@@ -336,14 +357,17 @@ export function GroupDetailPage() {
         <div className="px-4 sm:px-6 py-3.5 border-b border-teal-900/25 bg-[#061216]/70 flex items-center gap-2.5 text-xs text-slate-400">
           <Lock size={14} className="text-teal-400/80 shrink-0" />
           <span>
-            Only the group creator (@{group.owner?.username}) can publish posts in this group.
+            Only the group creator (@{group.owner?.username}) can publish posts
+            in this group.
           </span>
         </div>
       )}
 
       <div className="divide-y divide-teal-900/25">
         {group.posts.length === 0 ? (
-          <div className="p-8 text-sm text-slate-400">No posts in this group yet.</div>
+          <div className="p-8 text-sm text-slate-400">
+            No posts in this group yet.
+          </div>
         ) : (
           group.posts.map((post: GroupPostItem) => {
             const postAsGroup: PostItem = {
@@ -359,7 +383,8 @@ export function GroupDetailPage() {
               author: {
                 ...post.author,
                 displayName: group.name,
-                username: group.slug || group.name.toLowerCase().replace(/\s+/g, '_'),
+                username:
+                  group.slug || group.name.toLowerCase().replace(/\s+/g, "_"),
                 avatarUrl:
                   group.avatarUrl ||
                   `https://api.dicebear.com/9.x/identicon/svg?seed=${encodeURIComponent(group.name)}`,
@@ -371,11 +396,11 @@ export function GroupDetailPage() {
                 key={post.id}
                 post={postAsGroup}
                 onUpdate={(u) =>
-                  setGroup((prev: any) => {
+                  setGroup((prev) => {
                     if (!prev) return prev;
                     return {
                       ...prev,
-                      posts: (prev.posts || []).map((p: GroupPostItem) =>
+                      posts: (prev.posts || []).map((p) =>
                         p.id === u.id
                           ? {
                               ...p,
@@ -391,13 +416,11 @@ export function GroupDetailPage() {
                   })
                 }
                 onDelete={(postId) =>
-                  setGroup((prev: any) => {
+                  setGroup((prev) => {
                     if (!prev) return prev;
                     return {
                       ...prev,
-                      posts: (prev.posts || []).filter(
-                        (p: GroupPostItem) => p.id !== postId,
-                      ),
+                      posts: (prev.posts || []).filter((p) => p.id !== postId),
                     };
                   })
                 }

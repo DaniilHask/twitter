@@ -6,10 +6,11 @@ import {
   ManyToOne,
   OneToMany,
   JoinColumn,
+  type Relation,
 } from "typeorm";
-import { User } from "./User.js";
-import { GroupMember } from "./GroupMember.js";
-import { Post } from "./Post.js";
+import type { User } from "./User.js";
+import type { GroupMember } from "./GroupMember.js";
+import type { Post } from "./Post.js";
 
 @Entity("groups")
 export class Group {
@@ -34,15 +35,15 @@ export class Group {
   @Column({ type: "uuid" })
   ownerId!: string;
 
-  @ManyToOne(() => User, { onDelete: "CASCADE" })
+  @ManyToOne("User", { onDelete: "CASCADE" })
   @JoinColumn({ name: "ownerId" })
-  owner!: User;
+  owner!: Relation<User>;
 
-  @OneToMany(() => GroupMember, (member) => member.group)
-  members!: GroupMember[];
+  @OneToMany("GroupMember", "group")
+  members!: Relation<GroupMember>[];
 
-  @OneToMany(() => Post, (post) => post.group)
-  posts!: Post[];
+  @OneToMany("Post", "group")
+  posts!: Relation<Post>[];
 
   @CreateDateColumn({ type: "timestamp" })
   createdAt!: Date;

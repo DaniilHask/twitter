@@ -1,56 +1,70 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, KeyRound, Lock, ShieldAlert } from 'lucide-react';
-import { api } from '../api/client';
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  KeyRound,
+  Lock,
+  ShieldAlert,
+} from "lucide-react";
+import { api } from "../api/client";
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const token = searchParams.get('token')?.trim() || '';
+  const token = searchParams.get("token")?.trim() || "";
 
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   useEffect(() => {
     if (!success) return;
-    const timer = setTimeout(() => navigate('/login'), 1500);
+    const timer = setTimeout(() => navigate("/login"), 1500);
     return () => clearTimeout(timer);
   }, [success, navigate]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
+    setError("");
+    setSuccess("");
 
     if (!token) {
-      setError('Password reset token is missing from the link.');
+      setError("Password reset token is missing from the link.");
       return;
     }
 
     if (newPassword.length < 6) {
-      setError('The password must be at least 6 characters long.');
+      setError("The password must be at least 6 characters long.");
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError("Passwords do not match.");
       return;
     }
 
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/reset-password', {
+      const { data } = await api.post("/auth/reset-password", {
         token,
         newPassword,
       });
-      setSuccess(data?.message || 'The password has been successfully updated.');
-    } catch (err: any) {
+      setSuccess(
+        data?.message || "The password has been successfully updated.",
+      );
+    } catch (err: unknown) {
+      const apiMessage =
+        typeof err === "object" && err !== null
+          ? (err as { response?: { data?: { message?: unknown } } }).response
+              ?.data?.message
+          : undefined;
       setError(
-        err?.response?.data?.message ||
-          'The reset link is invalid or has expired.',
+        typeof apiMessage === "string"
+          ? apiMessage
+          : "The reset link is invalid or has expired.",
       );
     } finally {
       setLoading(false);
@@ -104,7 +118,8 @@ export function ResetPasswordPage() {
           <div className="mb-4 p-3.5 rounded-xl bg-rose-950/45 border border-rose-500/30 text-rose-200 text-sm flex items-start gap-2.5">
             <ShieldAlert size={18} className="text-rose-400 shrink-0 mt-0.5" />
             <span>
-              The password reset token is not found in the link. Please request a new reset.
+              The password reset token is not found in the link. Please request
+              a new reset.
             </span>
           </div>
         )}
@@ -119,7 +134,10 @@ export function ResetPasswordPage() {
         {success && (
           <div className="mb-4 p-3.5 rounded-xl bg-teal-950/50 border border-teal-400/35 text-teal-200 text-sm space-y-2">
             <div className="flex items-start gap-2.5">
-              <CheckCircle2 size={18} className="text-teal-300 shrink-0 mt-0.5" />
+              <CheckCircle2
+                size={18}
+                className="text-teal-300 shrink-0 mt-0.5"
+              />
               <span>{success}</span>
             </div>
             <Link
@@ -169,7 +187,7 @@ export function ResetPasswordPage() {
             disabled={loading || !token || Boolean(success)}
             className="w-full py-3 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 disabled:opacity-45 disabled:pointer-events-none font-bold text-sm text-slate-950 shadow-[0_8px_24px_-8px_rgba(20,184,166,0.65)] transition-all duration-200 cursor-pointer"
           >
-            {loading ? 'Saving...' : 'Update Password'}
+            {loading ? "Saving..." : "Update Password"}
           </button>
         </form>
 

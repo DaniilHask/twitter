@@ -12,6 +12,7 @@ import {
 } from "../../providers/mail.provider.js";
 
 const UNVERIFIED_TTL_MS = 24 * 60 * 60 * 1000;
+const VERIFY_TOKEN_EXPIRES_IN = "1h";
 
 export function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -53,6 +54,14 @@ export class AuthService {
     });
   }
 
+  private signVerifyToken(userId: string, tokenVersion: number): string {
+    return jwt.sign(
+      { sub: userId, purpose: "verify", tv: tokenVersion },
+      getJwtSecret(),
+      { expiresIn: VERIFY_TOKEN_EXPIRES_IN },
+    );
+  }
+
   async register(dto: RegisterDto) {
     const normalizedEmail = dto.email.trim().toLowerCase();
     const normalizedUsername = dto.username.trim().toLowerCase();
@@ -92,11 +101,7 @@ export class AuthService {
 
     await this.userRepo.save(user);
 
-    const verifyToken = jwt.sign(
-      { sub: user.id, purpose: "verify" },
-      getJwtSecret(),
-      { expiresIn: "1d" },
-    );
+    const verifyToken = this.signVerifyToken(user.id, user.tokenVersion);
 
     try {
       await sendVerificationEmail(user.email, verifyToken);
@@ -176,8 +181,9 @@ export class AuthService {
       const payload = jwt.verify(token, getJwtSecret()) as {
         sub: string;
         purpose?: string;
+        tv?: number;
       };
-      if (payload.purpose !== "verify") {
+      if (payload.purpose !== "verify" || typeof payload.tv !== "number") {
         throw ApiError.badRequest("Invalid verification token");
       }
 
@@ -186,24 +192,22 @@ export class AuthService {
         throw ApiError.notFound("User not found");
       }
 
-      if (!user.emailVerified) {
-        user.emailVerified = true;
-        await this.userRepo.save(user);
+      if (payload.tv !== user.tokenVersion) {
+        throw ApiError.badRequest("Verification link is no longer valid");
       }
 
-      const authToken = this.signAuthToken(user.id, user.tokenVersion, false);
-      const {
-        passwordHash: _,
-        passwordResetTokenHash: __,
-        passwordResetExpiresAt: ___,
-        ...safeUser
-      } = user;
+      if (user.emailVerified) {
+        throw ApiError.badRequest("Verification link has already been used");
+      }
+
+      user.emailVerified = true;
+      user.tokenVersion += 1;
+      await this.userRepo.save(user);
 
       return {
         verified: true,
-        token: authToken,
-        user: safeUser,
-        message: "Email successfully verified",
+        message:
+          "Email successfully verified. Please sign in with your password.",
       };
     } catch (err) {
       if (err instanceof ApiError) throw err;
@@ -216,11 +220,7 @@ export class AuthService {
     const user = await this.userRepo.findOneBy({ email: normalizedEmail });
 
     if (user && !user.emailVerified) {
-      const verifyToken = jwt.sign(
-        { sub: user.id, purpose: "verify" },
-        getJwtSecret(),
-        { expiresIn: "1d" },
-      );
+      const verifyToken = this.signVerifyToken(user.id, user.tokenVersion);
 
       try {
         await sendVerificationEmail(user.email, verifyToken);
@@ -285,7 +285,8 @@ export class AuthService {
       ) {
         throw ApiError.badRequest("Invalid or expired reset token");
       }
-  const updated = await repo
+
+      const updated = await repo
         .createQueryBuilder()
         .update(User)
         .set({

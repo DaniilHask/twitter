@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
   Heart,
@@ -9,8 +9,9 @@ import {
   Eye,
 } from "lucide-react";
 import { api } from "../api/client";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth"
 import { ConfirmModal } from "./ConfirmModal";
+import { getErrorMessage } from "../../../server/src/utils/getErrorMessage";
 
 export interface PostItem {
   id: string;
@@ -70,6 +71,8 @@ interface Props {
   onDelete: (id: string) => void;
   onSelectHashtag?: (tag: string) => void;
   repostedBy?: { id: string; username: string; displayName: string } | null;
+  autoOpenComments?: boolean;
+  focusCommentId?: string | null;
 }
 
 type DeleteTarget =
@@ -143,13 +146,20 @@ function renderContentWithMentionsAndTags(
   });
 }
 
-export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
+export function PostCard({
+  post,
+  onUpdate,
+  onDelete,
+  onSelectHashtag,
+  autoOpenComments,
+  focusCommentId,
+}: Props) {
   const { user } = useAuth();
 
   const cardRef = useRef<HTMLElement | null>(null);
   const viewSentRef = useRef(false);
   const [commentError, setCommentError] = useState("");
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(Boolean(autoOpenComments));
   const [comments, setComments] = useState<CommentNode[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState("");
@@ -182,9 +192,12 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
   );
 
   const postRef = useRef(post);
-  postRef.current = post;
   const onUpdateRef = useRef(onUpdate);
-  onUpdateRef.current = onUpdate;
+
+  useEffect(() => {
+    postRef.current = post;
+    onUpdateRef.current = onUpdate;
+  });
 
   useEffect(() => {
     const el = cardRef.current;
@@ -199,13 +212,17 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
           try {
             const currentPost = postRef.current;
             const { data } = await api.post(`/posts/${currentPost.id}/view`);
+            const nextViews = Number(data?.viewsCount);
             onUpdateRef.current({
               ...currentPost,
-              viewsCount:
-                Number(data.viewsCount) ?? currentPost.viewsCount ?? 0,
+              viewsCount: Number.isFinite(nextViews)
+                ? nextViews
+                : (currentPost.viewsCount ?? 0),
               hasViewed: true,
             });
-          } catch {}
+          } catch {
+            //ignore
+          }
         }
       },
       { threshold: 0.5 },
@@ -214,6 +231,56 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
     observer.observe(el);
     return () => observer.disconnect();
   }, [post.id, post.hasViewed]);
+
+  const scrolledCommentRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!commentsOpen || !focusCommentId || comments.length === 0) return;
+
+    const scrollKey = `${post.id}:${focusCommentId}`;
+    if (scrolledCommentRef.current === scrollKey) return;
+
+    const target = document.getElementById(`comment-${focusCommentId}`);
+    if (target) {
+      scrolledCommentRef.current = scrollKey;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [commentsOpen, focusCommentId, comments, post.id]);
+
+  useEffect(() => {
+    if (!focusCommentId) {
+      scrolledCommentRef.current = null;
+    }
+  }, [focusCommentId]);
+
+  useEffect(() => {
+    if (!autoOpenComments) return;
+    let ignore = false;
+
+    api
+      .get<CommentNode[] | { items?: CommentNode[] }>(
+        `/posts/${post.id}/comments`,
+      )
+      .then(({ data }) => {
+        if (ignore) return;
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.items)
+            ? data.items
+            : [];
+        setCommentsOpen(true);
+        setCommentError("");
+        setComments(list);
+      })
+      .catch((err: unknown) => {
+        if (ignore) return;
+        setCommentError(getErrorMessage(err, "Failed to load comments"));
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [autoOpenComments, post.id]);
 
   const toggleLike = async () => {
     const currentLikes = Number(post.likesCount) || 0;
@@ -278,12 +345,14 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
         setDeleteTarget(null);
         await fetchComments();
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setDeleteError(
-        err?.response?.data?.message ||
-          (deleteTarget.kind === "post"
+        getErrorMessage(
+          err,
+          deleteTarget.kind === "post"
             ? "Failed to delete post."
-            : "Failed to delete comment."),
+            : "Failed to delete comment.",
+        ),
       );
     } finally {
       setDeleting(false);
@@ -327,7 +396,7 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
           })),
         );
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setComments((prev) =>
         updateCommentInTree(prev, comment.id, (node) => ({
           ...node,
@@ -335,13 +404,11 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
           likesCount: currentLikes,
         })),
       );
-      setCommentError(
-        err?.response?.data?.message || "Failed to update comment like",
-      );
+      setCommentError(getErrorMessage(err, "Failed to update comment like"));
     }
   };
 
-  const fetchComments = async () => {
+  const fetchComments = useCallback(async () => {
     setLoadingComments(true);
     try {
       const { data } = await api.get<CommentNode[] | { items?: CommentNode[] }>(
@@ -353,14 +420,12 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
           ? data.items
           : [];
       setComments(list);
-    } catch (err: any) {
-      setCommentError(
-        err?.response?.data?.message || "Failed to load comments",
-      );
+    } catch (err: unknown) {
+      setCommentError(getErrorMessage(err, "Failed to load comments"));
     } finally {
       setLoadingComments(false);
     }
-  };
+  }, [post.id]);
 
   const handleToggleComments = () => {
     const nextState = !commentsOpen;
@@ -397,28 +462,45 @@ export function PostCard({ post, onUpdate, onDelete, onSelectHashtag }: Props) {
       });
 
       await fetchComments();
-    } catch (err: any) {
-      const data = err?.response?.data;
+    } catch (err: unknown) {
+      const apiErr = err as {
+        response?: {
+          data?: {
+            message?: string;
+            errors?: Array<{ message?: string }>;
+          };
+        };
+      };
+      const data = apiErr?.response?.data;
       const fieldMsg = Array.isArray(data?.errors)
         ? data.errors[0]?.message
         : null;
-      setCommentError(fieldMsg || data?.message || "Failed to post comment");
+      setCommentError(
+        fieldMsg || getErrorMessage(err, "Failed to post comment"),
+      );
     }
   };
 
   const renderCommentItem = (comment: CommentNode, depth = 0) => {
     const isOwner = Boolean(user && user.id === comment.author.id);
+    const isHighlighted = Boolean(
+      focusCommentId && comment.id === focusCommentId,
+    );
     const commentAvatar =
       comment.author.avatarUrl ||
       `https://api.dicebear.com/9.x/identicon/svg?seed=${encodeURIComponent(comment.author.username)}`;
     const commentLikes = Number(comment.likesCount) || 0;
-
     return (
       <div
         key={comment.id}
-        className={
+        id={`comment-${comment.id}`}
+        className={`${
           depth > 0 ? "ml-6 pl-3 border-l border-teal-900/40 mt-2.5" : "mt-3"
-        }
+        } ${
+          isHighlighted
+            ? "rounded-xl bg-teal-500/10 ring-1 ring-teal-400/60 p-2 -mx-2 transition-colors"
+            : ""
+        }`}
       >
         <div className="flex items-start justify-between gap-2.5">
           <Link

@@ -47,8 +47,48 @@ export function HashtagPage() {
   };
 
   useEffect(() => {
-    setPage(1);
-    loadTagPosts(1, false);
+    let cancelled = false;
+
+    const fetchInitial = async () => {
+      if (!normalizedTag) {
+        if (!cancelled) {
+          setPage(1);
+          setPosts([]);
+          setTotal(0);
+          setHasMore(false);
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const { data } = await api.get(
+          `/posts/hashtag/${encodeURIComponent(normalizedTag)}?page=1&limit=10`,
+        );
+        if (cancelled) return;
+        const items: PostItem[] = Array.isArray(data?.items) ? data.items : [];
+        setPage(1);
+        setPosts(items);
+        setTotal(Number(data?.meta?.total) || items.length);
+        setHasMore(1 < (Number(data?.meta?.totalPages) || 1));
+      } catch {
+        if (cancelled) return;
+        setPage(1);
+        setPosts([]);
+        setTotal(0);
+        setHasMore(false);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void fetchInitial();
+
+    return () => {
+      cancelled = true;
+    };
   }, [normalizedTag]);
 
   return (
@@ -68,7 +108,9 @@ export function HashtagPage() {
               <span className="truncate">#{normalizedTag || "hashtag"}</span>
             </div>
             <div className="text-xs text-slate-400">
-              {loading ? "Loading posts..." : `${total} ${total === 1 ? "post" : "posts"}`}
+              {loading
+                ? "Loading posts..."
+                : `${total} ${total === 1 ? "post" : "posts"}`}
             </div>
           </div>
         </div>
@@ -110,7 +152,7 @@ export function HashtagPage() {
           onClick={() => {
             const next = page + 1;
             setPage(next);
-            loadTagPosts(next, true);
+            void loadTagPosts(next, true);
           }}
           className="w-full py-4 text-sky-400 hover:bg-[#07151a]/60 transition text-sm font-medium cursor-pointer"
         >

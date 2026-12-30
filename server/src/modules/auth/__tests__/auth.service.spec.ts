@@ -6,6 +6,7 @@ import { ApiError } from "../../../utils/ApiError.js";
 
 const userRepoMock = {
   findOneBy: vi.fn(),
+  findOne: vi.fn(),
   remove: vi.fn(async (e) => e),
   create: vi.fn((d) => ({ id: "user-1", ...d })),
   save: vi.fn(async (e) => e),
@@ -31,7 +32,8 @@ vi.mock("../../../config/data-source.js", () => ({
 
 vi.mock("../../../providers/mail.provider.js", () => ({
   sendVerificationEmail: (...args: any[]) => sendVerificationEmailMock(...args),
-  sendPasswordResetEmail: (...args: any[]) => sendPasswordResetEmailMock(...args),
+  sendPasswordResetEmail: (...args: any[]) =>
+    sendPasswordResetEmailMock(...args),
 }));
 
 vi.mock("../../../socket.js", () => ({
@@ -114,7 +116,9 @@ describe("AuthService", () => {
     it("creates unverified user, omits passwordHash, and still succeeds if email fails", async () => {
       userRepoMock.findOneBy.mockResolvedValue(null);
       sendVerificationEmailMock.mockRejectedValueOnce(new Error("SMTP down"));
-      const consoleErr = vi.spyOn(console, "error").mockImplementation(() => {});
+      const consoleErr = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
 
       const res = await service.register({
         email: "Dan@Test.dev",
@@ -210,7 +214,7 @@ describe("AuthService", () => {
 
     it("marks unverified email as verified", async () => {
       const token = jwt.sign(
-        { sub: "u1", purpose: "verify" },
+        { sub: "u1", purpose: "verify", tv: 0 },
         "test-secret-key-min-16-chars",
       );
       const user = { id: "u1", emailVerified: false, tokenVersion: 0 };
@@ -226,6 +230,7 @@ describe("AuthService", () => {
   describe("forgotPassword & resetPassword", () => {
     it("returns generic message even when user does not exist", async () => {
       userRepoMock.findOneBy.mockResolvedValueOnce(null);
+
       const res = await service.forgotPassword("unknown@test.dev");
 
       expect(sendPasswordResetEmailMock).not.toHaveBeenCalled();

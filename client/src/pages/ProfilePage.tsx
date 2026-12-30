@@ -1,9 +1,15 @@
-import { useEffect, useState, type FormEvent, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Mail, Camera, Image as ImageIcon, Users, X } from "lucide-react";
 import { api } from "../api/client";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth"
 import { PostCard, type PostItem } from "../components/PostCard";
 
 type ProfilePostItem = PostItem & {
@@ -17,6 +23,27 @@ type ProfilePostItem = PostItem & {
   } | null;
 };
 
+interface FollowingUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string | null;
+}
+
+interface ProfileData {
+  id: string;
+  username: string;
+  displayName: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
+  followersCount: number;
+  followingCount: number;
+  isFollowing: boolean;
+  isOwnProfile: boolean;
+  posts: ProfilePostItem[];
+}
+
 const isPersonalProfilePost = (post: ProfilePostItem) =>
   Boolean(post.repostedBy) || (!post.postedAsGroup && !post.groupId);
 
@@ -24,18 +51,18 @@ export function ProfilePage() {
   const { username } = useParams();
   const { refreshUser } = useAuth();
   const navigate = useNavigate();
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<ProfileData | null>(null);
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [bannerUrl, setBannerUrl] = useState("");
   const [followingModal, setFollowingModal] = useState(false);
-  const [followingList, setFollowingList] = useState<any[]>([]);
+  const [followingList, setFollowingList] = useState<FollowingUser[]>([]);
 
-  const loadProfile = async () => {
-    if (!username) return;
-    const { data } = await api.get(`/users/${username}`);
+  const loadProfile = useCallback(async (targetUsername?: string) => {
+    if (!targetUsername) return;
+    const { data } = await api.get<ProfileData>(`/users/${targetUsername}`);
     setProfile({
       ...data,
       posts: Array.isArray(data.posts)
@@ -46,10 +73,29 @@ export function ProfilePage() {
     setBio(data.bio || "");
     setAvatarUrl(data.avatarUrl || "");
     setBannerUrl(data.bannerUrl || "");
-  };
+  }, []);
 
   useEffect(() => {
-    loadProfile();
+    if (!username) return;
+    let cancelled = false;
+
+    void api.get<ProfileData>(`/users/${username}`).then(({ data }) => {
+      if (cancelled) return;
+      setProfile({
+        ...data,
+        posts: Array.isArray(data.posts)
+          ? data.posts.filter(isPersonalProfilePost)
+          : [],
+      });
+      setDisplayName(data.displayName);
+      setBio(data.bio || "");
+      setAvatarUrl(data.avatarUrl || "");
+      setBannerUrl(data.bannerUrl || "");
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [username]);
 
   const toggleFollow = async () => {
@@ -79,7 +125,7 @@ export function ProfilePage() {
     if (!file) return;
     const fd = new FormData();
     fd.append("image", file);
-    const { data } = await api.post("/upload", fd);
+    const { data } = await api.post<{ url: string }>("/upload", fd);
     setter(data.url);
   };
 
@@ -93,11 +139,14 @@ export function ProfilePage() {
     });
     setEditing(false);
     await refreshUser();
-    await loadProfile();
+    await loadProfile(username);
   };
 
   const openFollowingModal = async () => {
-    const { data } = await api.get(`/users/${profile.id}/following`);
+    if (!profile) return;
+    const { data } = await api.get<
+      FollowingUser[] | { items?: FollowingUser[] }
+    >(`/users/${profile.id}/following`);
     setFollowingList(Array.isArray(data) ? data : (data?.items ?? []));
     setFollowingModal(true);
   };
@@ -318,7 +367,6 @@ export function ProfilePage() {
                 className="hidden"
               />
             </label>
-            
           </div>
           <button
             type="submit"

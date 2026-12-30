@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth"
 
 export function LoginPage() {
   const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
@@ -49,8 +49,15 @@ export function LoginPage() {
         const { data } = await api.post("/auth/forgot-password", { email });
         setInfo(data.message);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.message || "An error occurred");
+    } catch (err: unknown) {
+      const apiMessage =
+        typeof err === "object" && err !== null
+          ? (err as { response?: { data?: { message?: unknown } } }).response
+              ?.data?.message
+          : undefined;
+      setError(
+        typeof apiMessage === "string" ? apiMessage : "An error occurred",
+      );
     }
   };
 

@@ -262,156 +262,201 @@ export class PostsService {
       .map(([tag, count]) => ({ tag, count }));
   }
 
-  async getPostsByHashtag(
-    rawTag: string,
-    currentUserId: string,
-    page = 1,
-    limit = 10,
-  ) {
-    const normalizedTag = rawTag.replace(/^#/, "").trim().toLowerCase();
-    if (!normalizedTag) {
-      return {
-        tag: "",
-        items: [],
-        meta: {
-          page,
-          limit,
-          total: 0,
-          totalPages: 0,
+ async getPostsByHashtag(
+  rawTag: string,
+  currentUserId: string,
+  page = 1,
+  limit = 10,
+) {
+  const normalizedTag = rawTag.replace(/^#/, '').trim().toLowerCase();
+  if (!normalizedTag) {
+    return {
+      tag: '',
+      items: [],
+      meta: { page, limit, total: 0, totalPages: 0 },
+    };
+  }
+
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 10), 50);
+
+  const escapedTag = normalizedTag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regexPattern = `#${escapedTag}(?![a-zA-Z0-9_а-яА-ЯёЁіІїЇєЄґҐ])`
+
+  const [posts, total] = await this.postRepo
+    .createQueryBuilder('post')
+    .leftJoinAndSelect('post.author', 'author')
+    .leftJoinAndSelect('post.group', 'group')
+    .where('post.content ~* :pattern', { pattern: regexPattern })
+    .orderBy('post.createdAt', 'DESC')
+    .skip((safePage - 1) * safeLimit)
+    .take(safeLimit)
+    .getManyAndCount();
+
+  const items = await this.formatPosts(posts, currentUserId);
+
+  return {
+    tag: normalizedTag,
+    items,
+    meta: {
+      page: safePage,
+      limit: safeLimit,
+      total,
+      totalPages: Math.ceil(total / safeLimit),
+    },
+  };
+}
+
+
+ async getFeed(userId: string, page: number, limit: number) {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 10), 50);
+  const offset = (safePage - 1) * safeLimit;
+
+  const follows = await this.followRepo.find({
+    where: { followerId: userId },
+    select: { followingId: true },
+  });
+  const actorIds = Array.from(
+    new Set([userId, ...follows.map((f) => f.followingId)]),
+  );
+
+  const countRows: Array<{ total: string }> = await AppDataSource.query(
+    `
+    SELECT COUNT(*)::int AS total
+    FROM (
+      SELECT p.id AS "postId"
+      FROM "posts" p
+      WHERE p."authorId" = ANY($1::uuid[])
+      UNION
+      SELECT r."postId" AS "postId"
+      FROM "reposts" r
+      WHERE r."userId" = ANY($1::uuid[])
+    ) feed_items
+    `,
+    [actorIds],
+  );
+  const total = Number(countRows[0]?.total ?? 0);
+
+  if (total === 0) {
+    return {
+      items: [],
+      meta: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 },
+    };
+  }
+
+  const pageRows: Array<{
+    postId: string;
+    sortDate: Date;
+    reposterId: string | null;
+  }> = await AppDataSource.query(
+    `
+    WITH combined AS (
+      SELECT
+        p.id AS "postId",
+        p."createdAt" AS "sortDate",
+        NULL::uuid AS "reposterId"
+      FROM "posts" p
+      WHERE p."authorId" = ANY($1::uuid[])
+      UNION ALL
+      SELECT
+        r."postId" AS "postId",
+        r."createdAt" AS "sortDate",
+        r."userId" AS "reposterId"
+      FROM "reposts" r
+      WHERE r."userId" = ANY($1::uuid[])
+    ),
+    deduped AS (
+      SELECT DISTINCT ON ("postId")
+        "postId",
+        "sortDate",
+        "reposterId"
+      FROM combined
+      ORDER BY "postId", "sortDate" DESC
+    )
+    SELECT "postId", "sortDate", "reposterId"
+    FROM deduped
+    ORDER BY "sortDate" DESC
+    LIMIT $2 OFFSET $3
+    `,
+    [actorIds, safeLimit, offset],
+  );
+
+  const postIds = pageRows.map((r) => r.postId);
+  if (postIds.length === 0) {
+    return {
+      items: [],
+      meta: {
+        page: safePage,
+        limit: safeLimit,
+        total,
+        totalPages: Math.ceil(total / safeLimit),
+      },
+    };
+  }
+
+  const posts = await this.postRepo.find({
+    where: { id: In(postIds) },
+    relations: { author: true, group: true } as any,
+  });
+  const postsById = new Map(posts.map((p) => [p.id, p]));
+
+  const reposterIds = Array.from(
+    new Set(pageRows.map((r) => r.reposterId).filter(Boolean) as string[]),
+  );
+  const reposters = reposterIds.length
+    ? await this.userRepo.find({
+        where: { id: In(reposterIds) },
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          avatarUrl: true,
         },
-      };
-    }
-
-    const candidates = await this.postRepo
-      .createQueryBuilder("post")
-      .leftJoinAndSelect("post.author", "author")
-      .leftJoinAndSelect("post.group", "group")
-      .where("post.content ILIKE :pattern", {
-        pattern: `%#${normalizedTag}%`,
       })
-      .orderBy("post.createdAt", "DESC")
-      .getMany();
+    : [];
+  const repostersById = new Map(reposters.map((u) => [u.id, u]));
 
-    const matchedPosts = candidates.filter((p) =>
-      this.extractHashtags(p.content).includes(normalizedTag),
-    );
+  const repostedByMap = new Map<
+    string,
+    {
+      id: string;
+      username: string;
+      displayName: string;
+      avatarUrl: string | null;
+    }
+  >();
 
-    const total = matchedPosts.length;
-    const offset = (page - 1) * limit;
-    const paginatedPosts = matchedPosts.slice(offset, offset + limit);
-    const items = await this.formatPosts(paginatedPosts, currentUserId);
-
-    return {
-      tag: normalizedTag,
-      items,
-      meta: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-      },
-    };
-  }
-
-  async getFeed(userId: string, page: number, limit: number) {
-    const follows = await this.followRepo.find({
-      where: { followerId: userId },
-    });
-    const followingIds = follows.map((f) => f.followingId);
-    const actorIds = Array.from(new Set([userId, ...followingIds]));
-
-    const [authoredPosts, feedReposts] = await Promise.all([
-      this.postRepo.find({
-        where: { authorId: In(actorIds) },
-        relations: { author: true, group: true } as any,
-        order: { createdAt: "DESC" },
-      }),
-      this.repostRepo.find({
-        where: { userId: In(actorIds) },
-        relations: {
-          user: true,
-          post: {
-            author: true,
-            group: true,
-          },
-        } as any,
-        order: { createdAt: "DESC" },
-      }),
-    ]);
-
-    const repostedByMap = new Map<
-      string,
-      {
-        id: string;
-        username: string;
-        displayName: string;
-        avatarUrl: string | null;
-      }
-    >();
-
-    const repostEntriesMap = new Map<
-      string,
-      { post: Post; sortDate: Date }
-    >();
-
-    for (const r of feedReposts) {
-      if (!r.post) continue;
-      if (!repostEntriesMap.has(r.post.id)) {
-        repostEntriesMap.set(r.post.id, {
-          post: r.post,
-          sortDate: new Date(r.createdAt),
-        });
-      }
-      if (r.user && !repostedByMap.has(r.post.id)) {
-        repostedByMap.set(r.post.id, {
-          id: r.user.id,
-          username: r.user.username,
-          displayName: r.user.displayName,
-          avatarUrl: r.user.avatarUrl ?? null,
+  const orderedPosts: Post[] = [];
+  for (const row of pageRows) {
+    const post = postsById.get(row.postId);
+    if (!post) continue;
+    orderedPosts.push(post);
+    if (row.reposterId) {
+      const reposter = repostersById.get(row.reposterId);
+      if (reposter) {
+        repostedByMap.set(post.id, {
+          id: reposter.id,
+          username: reposter.username,
+          displayName: reposter.displayName,
+          avatarUrl: reposter.avatarUrl ?? null,
         });
       }
     }
-
-    const mergedMap = new Map<string, { post: Post; sortDate: Date }>();
-
-    for (const post of authoredPosts) {
-      const repostEntry = repostEntriesMap.get(post.id);
-      mergedMap.set(post.id, {
-        post,
-        sortDate: repostEntry
-          ? repostEntry.sortDate
-          : new Date(post.createdAt),
-      });
-    }
-
-    for (const [postId, entry] of repostEntriesMap.entries()) {
-      if (!mergedMap.has(postId)) {
-        mergedMap.set(postId, entry);
-      }
-    }
-
-    const sortedEntries = Array.from(mergedMap.values()).sort(
-      (a, b) => b.sortDate.getTime() - a.sortDate.getTime(),
-    );
-
-    const total = sortedEntries.length;
-    const offset = (page - 1) * limit;
-    const pagePosts = sortedEntries
-      .slice(offset, offset + limit)
-      .map((entry) => entry.post);
-
-    const items = await this.formatPosts(pagePosts, userId, repostedByMap);
-
-    return {
-      items,
-      meta: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-      },
-    };
   }
+
+  const items = await this.formatPosts(orderedPosts, userId, repostedByMap);
+
+  return {
+    items,
+    meta: {
+      page: safePage,
+      limit: safeLimit,
+      total,
+      totalPages: Math.ceil(total / safeLimit),
+    },
+  };
+}
 
   async searchPosts(
     currentUserId: string,

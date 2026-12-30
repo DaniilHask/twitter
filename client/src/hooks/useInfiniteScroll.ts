@@ -20,6 +20,15 @@ interface UseInfiniteScrollOptions<T> {
   autoLoad?: boolean;
 }
 
+type Identifiable = { id?: string | number | null };
+
+function getItemId<T>(item: T): string | number | null | undefined {
+  if (typeof item === "object" && item !== null) {
+    return (item as Identifiable).id;
+  }
+  return undefined;
+}
+
 function extractItemsAndHasMore<T>(
   raw: T[] | PaginatedResponse<T>,
   page: number,
@@ -68,12 +77,15 @@ export function useInfiniteScroll<T>({
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const fetchRef = useRef(fetchPage);
-  fetchRef.current = fetchPage;
+
+  useEffect(() => {
+    fetchRef.current = fetchPage;
+  }, [fetchPage]);
 
   const isFetchingRef = useRef(false);
   const requestIdRef = useRef(0);
 
-  const load = useCallback(
+  const runFetch = useCallback(
     async (targetPage: number, append: boolean, reqId: number) => {
       if (isFetchingRef.current) return;
       isFetchingRef.current = true;
@@ -96,12 +108,13 @@ export function useInfiniteScroll<T>({
 
         setItems((prev) => {
           if (!append) return list;
-
           const seen = new Set(
-            prev.map((item: any) => item?.id).filter((id) => id != null),
+            prev
+              .map((item) => getItemId(item))
+              .filter((id): id is string | number => id != null),
           );
-          const uniqueNext = list.filter((item: any) => {
-            const id = item?.id;
+          const uniqueNext = list.filter((item) => {
+            const id = getItemId(item);
             if (id == null) return true;
             if (seen.has(id)) return false;
             seen.add(id);
@@ -126,23 +139,42 @@ export function useInfiniteScroll<T>({
     [limit],
   );
 
+  const depsKey = JSON.stringify(deps);
+  useEffect(() => {
+    const reqId = ++requestIdRef.current;
+    isFetchingRef.current = false;
+
+    if (!enabled) {
+      return;
+    }
+
+    let ignore = false;
+    Promise.resolve().then(() => {
+      if (!ignore) {
+        void runFetch(1, false, reqId);
+      }
+    });
+
+    return () => {
+      ignore = true;
+      requestIdRef.current += 1;
+    };
+  }, [enabled, depsKey, runFetch]);
+
   const reset = useCallback(() => {
-    requestIdRef.current += 1;
+    const reqId = ++requestIdRef.current;
     isFetchingRef.current = false;
     setItems([]);
     setPage(1);
     setHasMore(false);
+
     if (!enabled) {
       setLoading(false);
       setLoadingMore(false);
       return;
     }
-    load(1, false, requestIdRef.current);
-  }, [enabled, load, ...deps]);
-
-  useEffect(() => {
-    reset();
-  }, [reset]);
+    void runFetch(1, false, reqId);
+  }, [enabled, runFetch]);
 
   const loadMore = useCallback(() => {
     if (
@@ -154,8 +186,8 @@ export function useInfiniteScroll<T>({
     ) {
       return;
     }
-    load(page + 1, true, requestIdRef.current);
-  }, [enabled, loading, loadingMore, hasMore, page, load]);
+    void runFetch(page + 1, true, requestIdRef.current);
+  }, [enabled, loading, loadingMore, hasMore, page, runFetch]);
 
   useEffect(() => {
     if (!autoLoad) return;
@@ -168,11 +200,7 @@ export function useInfiniteScroll<T>({
           loadMore();
         }
       },
-      {
-        root: null,
-        rootMargin: "300px 0px",
-        threshold: 0,
-      },
+      { root: null, rootMargin: "300px 0px", threshold: 0 },
     );
 
     observer.observe(node);
@@ -180,12 +208,12 @@ export function useInfiniteScroll<T>({
   }, [autoLoad, enabled, loading, hasMore, loadMore]);
 
   return {
-    items,
+    items: enabled ? items : [],
     setItems,
-    page,
-    hasMore,
-    loading,
-    loadingMore,
+    page: enabled ? page : 1,
+    hasMore: enabled ? hasMore : false,
+    loading: enabled ? loading : false,
+    loadingMore: enabled ? loadingMore : false,
     sentinelRef,
     reset,
     loadMore,

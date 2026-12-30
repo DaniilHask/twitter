@@ -17,7 +17,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import { ConfirmModal } from "./ConfirmModal";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth"
 import { api } from "../api/client";
 
 interface SuggestedGroup {
@@ -38,19 +38,18 @@ export function Layout() {
   const { user, logout, unreadNotifications } = useAuth();
   const navigate = useNavigate();
   const { tag: routeTag } = useParams<{ tag?: string }>();
-  const [avatarError, setAvatarError] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const avatarError = Boolean(
+    user?.avatarUrl && failedAvatarUrl === user.avatarUrl,
+  );
   const [suggestedGroups, setSuggestedGroups] = useState<SuggestedGroup[]>([]);
   const [trendingTags, setTrendingTags] = useState<TrendingHashtag[]>([]);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-
   const activeTag = routeTag
     ? decodeURIComponent(routeTag).replace(/^#/, "").trim().toLowerCase()
     : null;
 
-  useEffect(() => {
-    setAvatarError(false);
-  }, [user?.avatarUrl]);
 
   useEffect(() => {
     let active = true;
@@ -87,7 +86,9 @@ export function Layout() {
         if (active) {
           setTrendingTags(fallback);
         }
-      } catch {}
+      } catch {
+        //ignore
+      }
     };
 
     loadTrending();
@@ -523,7 +524,7 @@ export function Layout() {
                   <img
                     src={user.avatarUrl}
                     alt={user.displayName || user.username}
-                    onError={() => setAvatarError(true)}
+                    onError={() => setFailedAvatarUrl(user.avatarUrl ?? null)}
                     className="h-8 w-8 shrink-0 rounded-lg object-cover border border-teal-400/30 bg-[#050e12]"
                   />
                 ) : (

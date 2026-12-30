@@ -8,15 +8,27 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { api } from "../api/client";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, type User } from "../context/useAuth";
 
 type Status = "loading" | "success" | "error";
 
 interface VerifyResponse {
   verified?: boolean;
   token?: string;
-  user?: unknown;
+  user?: Partial<User> &
+    Pick<User, "id" | "email" | "username" | "displayName">;
   message?: string;
+}
+
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (typeof err === "object" && err !== null) {
+    const response = (err as { response?: { data?: { message?: unknown } } })
+      .response;
+    if (typeof response?.data?.message === "string") {
+      return response.data.message;
+    }
+  }
+  return fallback;
 }
 
 const verificationRequests = new Map<string, Promise<VerifyResponse>>();
@@ -36,17 +48,19 @@ function verifyTokenOnce(token: string): Promise<VerifyResponse> {
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
   const { login } = useAuth();
-  const [status, setStatus] = useState<Status>("loading");
-  const [message, setMessage] = useState(
-    "Please wait while we check the confirmation link...",
+  const token = searchParams.get("token")?.trim() || "";
+
+  const [status, setStatus] = useState<Status>(() =>
+    token ? "loading" : "error",
+  );
+  const [message, setMessage] = useState(() =>
+    token
+      ? "Please wait while we check the confirmation link..."
+      : "The confirmation token is missing from the link.",
   );
 
   useEffect(() => {
-    const token = searchParams.get("token")?.trim();
-
     if (!token) {
-      setStatus("error");
-      setMessage("The confirmation token is missing from the link.");
       return;
     }
 
@@ -56,25 +70,33 @@ export function VerifyEmailPage() {
       .then((data) => {
         if (!mounted) return;
         if (data?.token && data?.user) {
-          login(data.token, data.user as any);
+          const normalizedUser = {
+            ...data.user,
+            emailVerified: Boolean(data.user.emailVerified),
+          } as User;
+          login(data.token, normalizedUser);
         }
         setStatus("success");
-        setMessage(data?.message || "The email has been successfully verified.");
+        setMessage(
+          data?.message || "The email has been successfully verified.",
+        );
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         verificationRequests.delete(token);
         if (!mounted) return;
         setStatus("error");
         setMessage(
-          err?.response?.data?.message ||
+          getApiErrorMessage(
+            err,
             "The confirmation link is invalid or has expired.",
+          ),
         );
       });
 
     return () => {
       mounted = false;
     };
-  }, [searchParams, login]);
+  }, [token, login]);
 
   return (
     <div className="relative min-h-screen flex items-center justify-center p-4 bg-[#040b0e] text-slate-100 selection:bg-teal-500/30 selection:text-teal-100 overflow-hidden">

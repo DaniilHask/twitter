@@ -80,8 +80,15 @@ export function GroupsPage() {
       setDescription('');
       setCreatingOpen(false);
       reset();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to create group');
+    } catch (err: unknown) {
+      const apiMessage =
+        typeof err === 'object' && err !== null
+          ? (err as { response?: { data?: { message?: unknown } } }).response
+              ?.data?.message
+          : undefined;
+      setError(
+        typeof apiMessage === 'string' ? apiMessage : 'Failed to create group',
+      );
     } finally {
       setSubmitting(false);
     }

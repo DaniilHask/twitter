@@ -6,9 +6,10 @@ import {
   ManyToOne,
   JoinColumn,
   Unique,
+  type Relation,
 } from 'typeorm';
-import { User } from './User.js';
-import { Group } from './Group.js';
+import type { User } from './User.js';
+import type { Group } from './Group.js';
 
 @Entity('group_members')
 @Unique(['groupId', 'userId'])
@@ -25,13 +26,13 @@ export class GroupMember {
   @Column({ type: 'varchar', default: 'member' })
   role!: 'owner' | 'member';
 
-  @ManyToOne(() => Group, (group) => group.members, { onDelete: 'CASCADE' })
+  @ManyToOne('Group', 'members', { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'groupId' })
-  group!: Group;
+  group!: Relation<Group>;
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @ManyToOne('User', { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
-  user!: User;
+  user!: Relation<User>;
 
   @CreateDateColumn()
   joinedAt!: Date;

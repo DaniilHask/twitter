@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Bell, Mail, FileText, CheckCheck, Loader2 } from 'lucide-react';
-import { api } from '../api/client';
-import { useAuth } from '../context/AuthContext';
-import { useInfiniteScroll, type PaginatedResponse } from '../hooks/useInfiniteScroll';
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Bell, Mail, FileText, CheckCheck, Loader2 } from "lucide-react";
+import { api } from "../api/client";
+import { useAuth } from "../context/useAuth"
+import {
+  useInfiniteScroll,
+  type PaginatedResponse,
+} from "../hooks/useInfiniteScroll";
 
 interface NotificationGroup {
   id: string;
@@ -14,7 +17,7 @@ interface NotificationGroup {
 
 interface NotificationItem {
   id: string;
-  type: 'NEW_POST' | 'NEW_MESSAGE' | 'NEW_GROUP_POST' | string;
+  type: "NEW_POST" | "NEW_MESSAGE" | "NEW_GROUP_POST" | string;
   message: string;
   link: string;
   isRead: boolean;
@@ -41,9 +44,9 @@ export function NotificationsPage() {
 
   const fetchNotificationsPage = useCallback(
     async (pageNum: number) => {
-      const { data } = await api.get<NotificationsApiResponse | NotificationItem[]>(
-        `/notifications?page=${pageNum}&limit=${PAGE_LIMIT}`,
-      );
+      const { data } = await api.get<
+        NotificationsApiResponse | NotificationItem[]
+      >(`/notifications?page=${pageNum}&limit=${PAGE_LIMIT}`);
 
       if (Array.isArray(data)) {
         if (pageNum === 1) setTotal(data.length);
@@ -56,11 +59,11 @@ export function NotificationsPage() {
           ? data.data
           : [];
 
-      if (typeof data?.unreadCount === 'number') {
+      if (typeof data?.unreadCount === "number") {
         setUnreadNotifications(data.unreadCount);
       }
 
-      if (typeof data?.meta?.total === 'number') {
+      if (typeof data?.meta?.total === "number") {
         setTotal(data.meta.total);
       } else if (pageNum === 1) {
         setTotal(items.length);
@@ -71,18 +74,12 @@ export function NotificationsPage() {
     [setUnreadNotifications],
   );
 
-  const {
-    items,
-    setItems,
-    hasMore,
-    loading,
-    loadingMore,
-    loadMore,
-  } = useInfiniteScroll<NotificationItem>({
-    fetchPage: fetchNotificationsPage,
-    limit: PAGE_LIMIT,
-    autoLoad: false,
-  });
+  const { items, setItems, hasMore, loading, loadingMore, loadMore } =
+    useInfiniteScroll<NotificationItem>({
+      fetchPage: fetchNotificationsPage,
+      limit: PAGE_LIMIT,
+      autoLoad: false,
+    });
 
   useEffect(() => {
     if (!socket) return;
@@ -94,25 +91,51 @@ export function NotificationsPage() {
       setTotal((prev) => prev + 1);
     };
 
-    socket.on('notification:new', handleNew);
+    socket.on("notification:new", handleNew);
     return () => {
-      socket.off('notification:new', handleNew);
+      socket.off("notification:new", handleNew);
     };
   }, [socket, setItems]);
 
-  const handleOpenNotification = async (notif: NotificationItem) => {
-    if (!notif.isRead) {
-      await api.patch(`/notifications/${notif.id}/read`);
-      setItems((prev) =>
-        prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n)),
-      );
-      setUnreadNotifications((prev) => Math.max(0, prev - 1));
+  const resolveNotificationTarget = (rawLink: string): string => {
+    if (!rawLink) return "/";
+    if (!rawLink.startsWith("/posts/")) {
+      return rawLink.startsWith("/") ? rawLink : `/${rawLink}`;
     }
-    navigate(notif.link);
+
+    const withoutPrefix = rawLink.replace(/^\/posts\//, "");
+    const [idPart, queryAndHash = ""] = withoutPrefix.split(/(?=[?#])/);
+    const params = new URLSearchParams(
+      queryAndHash.startsWith("?") ? queryAndHash.slice(1) : "",
+    );
+
+    const hashMatch = queryAndHash.match(/#comment-([^&]+)/);
+    const commentId = params.get("comment") || hashMatch?.[1];
+
+    if (!idPart) return "/";
+    return commentId
+      ? `/?post=${encodeURIComponent(idPart)}&comment=${encodeURIComponent(commentId)}`
+      : `/?post=${encodeURIComponent(idPart)}`;
+  };
+
+const handleOpenNotification = async (notif: NotificationItem) => {
+    if (!notif.isRead) {
+      try {
+        await api.patch(`/notifications/${notif.id}/read`);
+        setItems((prev) =>
+          prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n)),
+        );
+        setUnreadNotifications((prev) => Math.max(0, prev - 1));
+      } catch (err) {
+        console.warn("Failed to mark notification as read:", err);
+      }
+    }
+
+    navigate(resolveNotificationTarget(notif.link));
   };
 
   const handleReadAll = async () => {
-    await api.patch('/notifications/read-all');
+    await api.patch("/notifications/read-all");
     setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadNotifications(0);
   };
@@ -132,8 +155,8 @@ export function NotificationsPage() {
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
               {loading
-                ? 'Loading notifications...'
-                : `${total} ${total === 1 ? 'notification' : 'notifications'}`}
+                ? "Loading notifications..."
+                : `${total} ${total === 1 ? "notification" : "notifications"}`}
             </p>
           </div>
         </div>
@@ -166,7 +189,9 @@ export function NotificationsPage() {
       ) : (
         <div className="divide-y divide-teal-900/25">
           {items.map((n) => {
-            const isGroupNotif = Boolean(n.group || n.type === 'NEW_GROUP_POST');
+            const isGroupNotif = Boolean(
+              n.group || n.type === "NEW_GROUP_POST",
+            );
             const avatarSrc = isGroupNotif
               ? n.group?.avatarUrl ||
                 `https://api.dicebear.com/9.x/identicon/svg?seed=${encodeURIComponent(
@@ -186,11 +211,11 @@ export function NotificationsPage() {
                 type="button"
                 onClick={() => handleOpenNotification(n)}
                 className={`w-full text-left flex items-start gap-3.5 p-4 sm:px-6 hover:bg-[#07151a]/60 transition cursor-pointer ${
-                  !n.isRead ? 'bg-teal-950/20' : ''
+                  !n.isRead ? "bg-teal-950/20" : ""
                 }`}
               >
                 <div className="mt-1 shrink-0">
-                  {n.type === 'NEW_MESSAGE' ? (
+                  {n.type === "NEW_MESSAGE" ? (
                     <Mail size={19} className="text-sky-400" />
                   ) : (
                     <FileText size={19} className="text-teal-400" />
@@ -201,22 +226,22 @@ export function NotificationsPage() {
                   src={avatarSrc}
                   alt={avatarAlt}
                   className={`w-10 h-10 object-cover bg-[#08171c] border border-teal-500/20 shrink-0 ${
-                    isGroupNotif ? 'rounded-xl' : 'rounded-full'
+                    isGroupNotif ? "rounded-xl" : "rounded-full"
                   }`}
                 />
 
                 <div className="flex-1 min-w-0">
                   <p
                     className={`text-sm leading-snug ${
-                      !n.isRead ? 'font-semibold text-white' : 'text-slate-300'
+                      !n.isRead ? "font-semibold text-white" : "text-slate-300"
                     }`}
                   >
                     {n.message}
                   </p>
                   <span className="text-xs text-slate-500 mt-1 block">
                     {new Date(n.createdAt).toLocaleString([], {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
+                      dateStyle: "short",
+                      timeStyle: "short",
                     })}
                   </span>
                 </div>
@@ -238,7 +263,7 @@ export function NotificationsPage() {
           className="w-full py-4 text-sky-400 hover:bg-[#07151a]/60 disabled:opacity-50 transition text-sm font-medium cursor-pointer inline-flex items-center justify-center gap-2"
         >
           {loadingMore && <Loader2 size={15} className="animate-spin" />}
-          <span>{loadingMore ? 'Loading...' : 'Load more'}</span>
+          <span>{loadingMore ? "Loading..." : "Load more"}</span>
         </button>
       )}
     </div>

@@ -22,7 +22,7 @@
 | Змінна | Обов'язкова | Опис |
 |---|---|---|
 | `PORT` | Ні (за замовчуванням `3000`) | Порт API-сервера |
-| `DATABASE_URL` або `DB_*` | Так | Підключення до PostgreSQL |
+| `DATABASE_URL` або `DB_*` | Так | Підключення до PostgreSQL (у compose на хості проброшено порт `5433`) |
 | `JWT_SECRET` | Так (мін. 16 символів) | Секрет підпису JWT (без fallback у коді) |
 | `SESSION_SECRET` | Так | Секрет сесій / OAuth |
 | `CLIENT_URL` | Так | URL фронтенду для CORS та редиректів (напр. `http://localhost:5173`) |
@@ -33,5 +33,20 @@
 ## Як запустити локально
 
 1. **Підніміть PostgreSQL:**
+   - З кореня репозиторію:
+     ```bash
+     docker compose -f server/docker-compose.yml up -d
+     docker compose -f server/docker-compose.yml ps
+     ```
+   - Або з каталогу `server/`:
+     ```bash
+     cd server
+     docker compose up -d
+     docker compose ps
+     ```
+
+2. **Підготуйте змінні оточення та встановіть залежності бекенду:**
    ```bash
-   docker compose up -d
+   cd server
+   cp .env.example .env
+   npm ci

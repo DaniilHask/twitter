@@ -1,9 +1,51 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MessageSquare, MessageSquareOff } from 'lucide-react';
 import { api } from '../api/client';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from "../context/useAuth"
 import { ComposerInput } from '../components/ComposerInput';
+
+interface MessagePartner {
+  id: string;
+  username: string;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+}
+
+interface DirectMessage {
+  id: string;
+  senderId: string;
+  receiverId: string;
+  content: string;
+  createdAt?: string;
+}
+
+interface ConversationItem {
+  partner: MessagePartner;
+  lastMessage?: {
+    content?: string;
+    createdAt?: string;
+  } | null;
+}
+
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (typeof err === 'object' && err !== null) {
+    const response = (
+      err as {
+        response?: {
+          data?: {
+            errors?: Array<{ message?: unknown }>;
+            message?: unknown;
+          };
+        };
+      }
+    ).response;
+    const firstValidationMsg = response?.data?.errors?.[0]?.message;
+    if (typeof firstValidationMsg === 'string') return firstValidationMsg;
+    if (typeof response?.data?.message === 'string') return response.data.message;
+  }
+  return fallback;
+}
 
 function getAvatarUrl(person?: {
   username?: string;
@@ -17,36 +59,59 @@ function getAvatarUrl(person?: {
 export function MessagesPage() {
   const { user, socket } = useAuth();
   const [searchParams] = useSearchParams();
-  const [conversations, setConversations] = useState<any[]>([]);
-  const [activePartner, setActivePartner] = useState<any>(null);
-  const [messages, setMessages] = useState<any[]>([]);
+  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [activePartner, setActivePartner] = useState<MessagePartner | null>(null);
+  const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
-  const loadConversations = async () => {
-    const { data } = await api.get('/messages');
+  const loadConversations = useCallback(async () => {
+    const { data } = await api.get<ConversationItem[]>('/messages');
     setConversations(Array.isArray(data) ? data : []);
-  };
+  }, []);
 
-  const openChat = async (partnerId: string) => {
-    const { data } = await api.get(`/messages/${partnerId}`);
+  const openChat = useCallback(async (partnerId: string) => {
+    const { data } = await api.get<{
+      partner: MessagePartner;
+      messages?: DirectMessage[];
+    }>(`/messages/${partnerId}`);
     setActivePartner(data.partner);
     setMessages(Array.isArray(data.messages) ? data.messages : []);
     setError('');
-  };
+  }, []);
 
   useEffect(() => {
-    loadConversations();
+    let cancelled = false;
     const initialUser = searchParams.get('user');
-    if (initialUser) {
-      openChat(initialUser);
-    }
+
+    const init = async () => {
+      const convRes = await api.get<ConversationItem[]>('/messages');
+      if (cancelled) return;
+      setConversations(Array.isArray(convRes.data) ? convRes.data : []);
+
+      if (initialUser) {
+        const chatRes = await api.get<{
+          partner: MessagePartner;
+          messages?: DirectMessage[];
+        }>(`/messages/${initialUser}`);
+        if (cancelled) return;
+        setActivePartner(chatRes.data.partner);
+        setMessages(Array.isArray(chatRes.data.messages) ? chatRes.data.messages : []);
+        setError('');
+      }
+    };
+
+    void init();
+
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams]);
 
   useEffect(() => {
     if (!socket) return;
-    const handleNewMessage = (msg: any) => {
+    const handleNewMessage = (msg: DirectMessage) => {
       if (
         activePartner &&
         (msg.senderId === activePartner.id || msg.receiverId === activePartner.id)
@@ -55,13 +120,13 @@ export function MessagesPage() {
           prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
         );
       }
-      loadConversations();
+      void loadConversations();
     };
     socket.on('message:new', handleNewMessage);
     return () => {
       socket.off('message:new', handleNewMessage);
     };
-  }, [socket, activePartner]);
+  }, [socket, activePartner, loadConversations]);
 
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
@@ -73,20 +138,19 @@ export function MessagesPage() {
     setText('');
 
     try {
-      const { data } = await api.post(`/messages/${activePartner.id}`, { content });
+      const { data } = await api.post<DirectMessage>(
+        `/messages/${activePartner.id}`,
+        { content },
+      );
       if (data?.id) {
         setMessages((prev) =>
           prev.some((m) => m.id === data.id) ? prev : [...prev, data],
         );
       }
       await loadConversations();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setText(content);
-      setError(
-        err?.response?.data?.errors?.[0]?.message ||
-          err?.response?.data?.message ||
-          'Failed to send message',
-      );
+      setError(getApiErrorMessage(err, 'Failed to send message'));
     } finally {
       setSending(false);
     }

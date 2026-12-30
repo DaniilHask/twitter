@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import {ImagePlus, Loader2, Smile } from "lucide-react";
+import { ImagePlus, Loader2, Smile } from "lucide-react";
 import { api } from "../api/client";
 
 interface MentionUser {
@@ -93,16 +93,15 @@ export function ComposerInput({
   const [selectedMentionIndex, setSelectedMentionIndex] = useState(0);
 
   useEffect(() => {
-    if (mentionQuery === null) {
-      setMentionUsers([]);
-      return;
-    }
+    if (mentionQuery === null) return;
 
+    let ignore = false;
     const timer = setTimeout(async () => {
       try {
         const res = await api.get(
           `/users/search?q=${encodeURIComponent(mentionQuery)}`,
         );
+        if (ignore) return;
         const list = Array.isArray(res.data)
           ? res.data
           : (res.data?.items ?? []);
@@ -113,18 +112,22 @@ export function ComposerInput({
           const fallback = await api.get(
             `/users?search=${encodeURIComponent(mentionQuery)}`,
           );
+          if (ignore) return;
           const list = Array.isArray(fallback.data)
             ? fallback.data
             : (fallback.data?.items ?? []);
           setMentionUsers(list.slice(0, 6));
           setSelectedMentionIndex(0);
         } catch {
-          setMentionUsers([]);
+          if (!ignore) setMentionUsers([]);
         }
       }
     }, 150);
 
-    return () => clearTimeout(timer);
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
   }, [mentionQuery]);
 
   const insertAtCursor = (snippet: string, triggerMention = false) => {
@@ -137,10 +140,11 @@ export function ComposerInput({
 
     const start = textarea.selectionStart ?? value.length;
     const end = textarea.selectionEnd ?? value.length;
-    const nextValue = (value.slice(0, start) + snippet + value.slice(end)).slice(
-      0,
-      maxLength,
-    );
+    const nextValue = (
+      value.slice(0, start) +
+      snippet +
+      value.slice(end)
+    ).slice(0, maxLength);
     onChange(nextValue);
 
     const nextPos = Math.min(start + snippet.length, maxLength);
@@ -234,8 +238,17 @@ export function ComposerInput({
       formData.append("image", file);
       const { data } = await api.post("/upload", formData);
       onImageUrlChange(data.url);
-    } catch (err: any) {
-      onError?.(err?.response?.data?.message || "Failed to upload image");
+    } catch (err: unknown) {
+      const message =
+        typeof err === "object" &&
+        err !== null &&
+        "response" in err &&
+        typeof (err as { response?: { data?: { message?: string } } }).response
+          ?.data?.message === "string"
+          ? (err as { response: { data: { message: string } } }).response.data
+              .message
+          : "Failed to upload image";
+      onError?.(message);
     } finally {
       setUploadingImage(false);
     }
@@ -255,7 +268,10 @@ export function ComposerInput({
     (Boolean(value.trim()) || Boolean(allowImage && imageUrl));
 
   return (
-    <form onSubmit={handleFormSubmit} className={`relative min-w-0 ${className}`}>
+    <form
+      onSubmit={handleFormSubmit}
+      className={`relative min-w-0 ${className}`}
+    >
       {headerSlot}
 
       <textarea

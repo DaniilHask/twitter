@@ -47,50 +47,53 @@ function makeQb(rows: unknown[] = [], total = rows.length) {
   return qb;
 }
 
-const { repos, emitMock, toMock, createAndEmitMock } = vi.hoisted(() => {
-  const emitMock = vi.fn();
-  const toMock = vi.fn(() => ({ emit: emitMock }));
-  const createAndEmitMock = vi.fn();
+const { repos, emitMock, toMock, createAndEmitMock, queryMock } = vi.hoisted(
+  () => {
+    const emitMock = vi.fn();
+    const queryMock = vi.fn().mockResolvedValue([]);
+    const toMock = vi.fn(() => ({ emit: emitMock }));
+    const createAndEmitMock = vi.fn();
 
-  const makeRepo = () => ({
-    find: vi.fn().mockResolvedValue([]),
-    findOne: vi.fn().mockResolvedValue(null),
-    findOneBy: vi.fn().mockResolvedValue(null),
-    findAndCount: vi.fn().mockResolvedValue([[], 0]),
-    create: vi.fn((d) => d),
-    save: vi.fn(async (e) => e),
-    remove: vi.fn(async (e) => e),
-    delete: vi.fn().mockResolvedValue({ affected: 1 }),
-    countBy: vi.fn().mockResolvedValue(0),
-    createQueryBuilder: vi.fn(),
-  });
+    const makeRepo = () => ({
+      find: vi.fn().mockResolvedValue([]),
+      findOne: vi.fn().mockResolvedValue(null),
+      findOneBy: vi.fn().mockResolvedValue(null),
+      findAndCount: vi.fn().mockResolvedValue([[], 0]),
+      create: vi.fn((d) => d),
+      save: vi.fn(async (e) => e),
+      remove: vi.fn(async (e) => e),
+      delete: vi.fn().mockResolvedValue({ affected: 1 }),
+      countBy: vi.fn().mockResolvedValue(0),
+      createQueryBuilder: vi.fn(),
+    });
 
-  const repos = {
-    post: {
-      ...makeRepo(),
-      create: vi.fn((d) => ({
-        id: P1,
-        createdAt: new Date("2026-01-01"),
-        ...d,
-      })),
-      save: vi.fn(async (e) => ({
-        id: P1,
-        createdAt: new Date("2026-01-01"),
-        ...e,
-      })),
-    },
-    user: makeRepo(),
-    like: makeRepo(),
-    follow: makeRepo(),
-    postView: makeRepo(),
-    repost: makeRepo(),
-    comment: makeRepo(),
-    bookmark: makeRepo(),
-    commentLike: makeRepo(),
-  };
+    const repos = {
+      post: {
+        ...makeRepo(),
+        create: vi.fn((d) => ({
+          id: P1,
+          createdAt: new Date("2026-01-01"),
+          ...d,
+        })),
+        save: vi.fn(async (e) => ({
+          id: P1,
+          createdAt: new Date("2026-01-01"),
+          ...e,
+        })),
+      },
+      user: makeRepo(),
+      like: makeRepo(),
+      follow: makeRepo(),
+      postView: makeRepo(),
+      repost: makeRepo(),
+      comment: makeRepo(),
+      bookmark: makeRepo(),
+      commentLike: makeRepo(),
+    };
 
-  return { repos, emitMock, toMock, createAndEmitMock };
-});
+    return { repos, emitMock, toMock, createAndEmitMock, queryMock };
+  },
+);
 
 function setupPostLookup(post: Record<string, any> | null) {
   const targetId = post?.id ?? P1;
@@ -108,6 +111,7 @@ function setupPostLookup(post: Record<string, any> | null) {
 
 vi.mock("../../../config/data-source.js", () => ({
   AppDataSource: {
+    query: (...args: any[]) => queryMock(...args),
     getRepository: vi.fn((entity: { name: string }) => {
       const map: Record<string, any> = {
         Post: repos.post,
@@ -200,6 +204,11 @@ describe("E2E /api/posts", () => {
   });
 
   it("GET /api/posts/feed returns paginated feed", async () => {
+    queryMock
+      .mockResolvedValueOnce([{ total: "1" }])
+      .mockResolvedValueOnce([
+        { postId: P1, sortDate: new Date("2026-01-01"), reposterId: null },
+      ]);
     repos.post.find.mockResolvedValueOnce([postFixture]);
 
     const res = await request(app).get("/api/posts/feed?page=1&limit=10");
